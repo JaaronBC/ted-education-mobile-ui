@@ -39,6 +39,20 @@
       ],
       "expo-secure-store",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow us to access your camera"
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": false,
+          "savePhotosPermission": "Allow us to save photos to your photo library.",
+          "granularPermissions": []
+        }
+      ],
+      [
         "@react-native-google-signin/google-signin",
         {
           "iosUrlScheme": "com.googleusercontent.apps.839211012526-qkq6pi3687nusk9i55rd3dmemd89h9dj"
