@@ -22,7 +22,7 @@ type LabReviewModalProps = {
   visible: boolean;
   initialDraft: LabReviewDraftInput;
   onCancel: () => void;
-  onSave: (report: LabReport) => void;
+  onSave: (report: LabReport) => void | Promise<void>;
 };
 
 export default function LabReviewModal({
@@ -39,6 +39,7 @@ export default function LabReviewModal({
   const [errors, setErrors] = useState<LabReviewValidationErrors>({
     measurements: {},
   });
+  const [submitting, setSubmitting] = useState(false);
 
   const hasErrors =
     Boolean(errors.collectionDate) ||
@@ -70,7 +71,11 @@ export default function LabReviewModal({
     }));
   }
 
-  function onModalSave() {
+  async function onModalSave() {
+    if (submitting) {
+      return;
+    }
+
     const result = buildValidatedLabReport(form);
 
     if (!result.ok) {
@@ -79,7 +84,13 @@ export default function LabReviewModal({
     }
 
     setErrors({ measurements: {} });
-    onSave(result.report);
+
+    setSubmitting(true);
+    try {
+      await Promise.resolve(onSave(result.report));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   function getFieldError(
@@ -224,14 +235,15 @@ export default function LabReviewModal({
                 </Text>
               )}
             </AppCard>
+
           </ScrollView>
 
           <View style={styles.actions}>
             <AppButton title={tr10("Cancel")} variant="secondary" onPress={onCancel} />
             <AppButton
-              title="Save mock report"
+              title="Save report"
               onPress={onModalSave}
-              disabled={!form.confirmed}
+              disabled={!form.confirmed || submitting}
             />
           </View>
         </View>

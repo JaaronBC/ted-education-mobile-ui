@@ -3,36 +3,48 @@ import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import LabHistoryCard from "@/features/health/components/labs/lab-history-card";
 import LabMeasurementSelector from "@/features/health/components/labs/lab-measurement-selector";
+import LabPdfUpload from "@/features/health/components/labs/lab-pdf-upload";
 import LabResultRow from "@/features/health/components/labs/lab-result-row";
 import LabReviewModal from "@/features/health/components/labs/lab-review-modal";
 import LabTrendCard from "@/features/health/components/labs/lab-trend-card";
-import AppButton from "@/components/ui/app-button";
 import AppCard from "@/components/ui/app-card";
 import ScreenContainer from "@/components/ui/screen-container";
 import {
   formatCollectionDate,
   getMeasurementDefinition,
+  labMeasurementIds,
   labMeasurementDefinitions,
   sortReportsByCollectionDate,
   type LabMeasurementId,
   type LabReport,
 } from "@/features/health/constants/lab-measurements";
+import {
+  type LabUploadMeasurement,
+  type LabUploadResponse,
+} from "@/features/health/api/apiLabs";
+import type { LabReviewDraftInput } from "@/features/health/components/labs/lab-review-form";
 import { theme } from "@/constants/theme";
-import { mockLabReports, mockReviewDraft } from "@/features/health/mockdata/lab-reports";
+import {
+  addLabReport,
+  getLabReports,
+} from "@/features/health/mockdata/lab-reports";
 
 type LabsView = "trends" | "history";
 
 export default function LabsScreen() {
   const { tr: tr10 } = useLocale10();
 
-  const [reports, setReports] = useState<LabReport[]>(mockLabReports);
+  const [reports, setReports] = useState<LabReport[]>(() => getLabReports());
   const [view, setView] = useState<LabsView>("trends");
   const [selectedMeasurementId, setSelectedMeasurementId] =
     useState<LabMeasurementId>("tsh");
   const [expandedReportIds, setExpandedReportIds] = useState<
     Record<string, boolean>
   >({});
-  const [reviewVisible, setReviewVisible] = useState(false);
+  const [reviewDraft, setReviewDraft] =
+    useState<LabReviewDraftInput | null>(null);
+  const [reviewVersion, setReviewVersion] = useState(0);
+  const [savingReport, setSavingReport] = useState(false);
 
   const sortedReports = useMemo(
     () => sortReportsByCollectionDate(reports, "desc"),
@@ -58,14 +70,75 @@ export default function LabsScreen() {
     }));
   }
 
-  function openMockReview() {
-    setReviewVisible(true);
+  function toDraftMeasurement(
+    measurement: LabUploadMeasurement | null,
+  ): {
+    value: string;
+    unit: string;
+    low: string;
+    high: string;
+  } {
+    return {
+      value:
+        typeof measurement?.value === "number"
+          ? String(measurement.value)
+          : "",
+      unit: typeof measurement?.unit === "string" ? measurement.unit : "",
+      low:
+        typeof measurement?.referenceRange?.low === "number"
+          ? String(measurement.referenceRange.low)
+          : "",
+      high:
+        typeof measurement?.referenceRange?.high === "number"
+          ? String(measurement.referenceRange.high)
+          : "",
+    };
   }
 
-  function saveMockReport(report: LabReport) {
-    setReports((current) => [...current, report]);
-    setReviewVisible(false);
+  function mapUploadResponseToReviewDraft(
+    response: LabUploadResponse,
+  ): LabReviewDraftInput {
+    const measurements = labMeasurementIds.reduce(
+      (result: LabReviewDraftInput["measurements"], id: LabMeasurementId) => {
+        result[id] = toDraftMeasurement(response.measurements[id]);
+        return result;
+      },
+      {} as LabReviewDraftInput["measurements"],
+    );
+
+    return {
+      pdfFileName: response.filename,
+      collectedAt: response.collectedAt ?? "",
+      measurements,
+    };
+  }
+
+  function onUploadSuccess(response: LabUploadResponse) {
+    const draft = mapUploadResponseToReviewDraft(response);
+    setReviewDraft(draft);
+    setReviewVersion((current) => current + 1);
+  }
+
+  async function saveReviewedReport(report: LabReport) {
+    if (savingReport) {
+      return;
+    }
+
+    setSavingReport(true);
+
+    try {
+      addLabReport(report);
+      setReports(getLabReports());
+      setReviewDraft(null);
+    } finally {
+      setSavingReport(false);
+    }
+
     setView("history");
+  }
+
+  function cancelReview() {
+    setReviewDraft(null);
   }
 
   return (
@@ -76,7 +149,10 @@ export default function LabsScreen() {
             Track and compare thyroid-related laboratory results across your
             reports.
           </Text>
-          <AppButton title={tr10("Review Sample Lab Report")} onPress={openMockReview} />
+          <LabPdfUpload
+            disabled={savingReport}
+            onUploadSuccess={onUploadSuccess}
+          />
         </View>
         <View style={styles.toggleRow}>
           <Pressable
@@ -157,12 +233,13 @@ export default function LabsScreen() {
         )}
       </ScrollView>
 
-      {reviewVisible && (
+      {reviewDraft && (
         <LabReviewModal
-          visible={reviewVisible}
-          initialDraft={mockReviewDraft}
-          onCancel={() => setReviewVisible(false)}
-          onSave={saveMockReport}
+          key={`lab-review-${reviewVersion}`}
+          visible
+          initialDraft={reviewDraft}
+          onCancel={cancelReview}
+          onSave={saveReviewedReport}
         />
       )}
     </ScreenContainer>
