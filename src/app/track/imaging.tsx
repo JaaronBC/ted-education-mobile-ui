@@ -7,7 +7,7 @@ import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const photoCriteria = ["Look left", "Look right"];
-const photoinstructions=["-turned left\n -turned right\n", "-turned right\n  -turned left\n "];
+const photoinstructions=["-blank\n -blank2\n", "-blank3\n  -blank4\n "];
 
 export default function ImagingScreen() {
   const [facing, setFacing] = useState<CameraType>("back");
