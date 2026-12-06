@@ -5,7 +5,6 @@ import AppButton from "@/components/ui/app-button";
 import { theme } from "@/constants/theme";
 import { useLanguage as useLocale10 } from "@/i18n/LanguageContext";
 import {
-  isLabsUploadDemoEnabled,
   type LabUploadResponse,
   uploadLabPdf,
 } from "@/features/health/api/apiLabs";
@@ -28,8 +27,7 @@ export default function LabPdfUpload({
   const [abortController, setAbortController] =
     useState<AbortController | null>(null);
 
-  const demoEnabled = isLabsUploadDemoEnabled();
-  const interactionDisabled = disabled || uploading || !demoEnabled;
+  const interactionDisabled = disabled || uploading;
 
   async function pickAndUploadPdf() {
     if (interactionDisabled) {
@@ -73,9 +71,7 @@ export default function LabPdfUpload({
         setStatus(t("Upload canceled."));
       } else {
         setErrorMessage(
-          error instanceof Error
-            ? error.message
-            : t("Lab PDF upload failed."),
+          error instanceof Error ? error.message : t("Lab PDF upload failed."),
         );
       }
     } finally {
@@ -90,20 +86,6 @@ export default function LabPdfUpload({
 
   return (
     <View style={styles.container}>
-      <Text style={styles.warning}>
-        {t(
-          "Demo only: upload synthetic laboratory reports. Do not upload real patient documents.",
-        )}
-      </Text>
-
-      {!demoEnabled && (
-        <Text style={styles.message}>
-          {t(
-            "Medical document upload is unavailable in this development version. Do not select or upload real patient documents.",
-          )}
-        </Text>
-      )}
-
       <View style={styles.actions}>
         <AppButton
           title={uploading ? t("Processing PDF...") : t("Upload Lab Report")}
@@ -137,11 +119,6 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: theme.spacing.xs,
-  },
-  warning: {
-    color: theme.colors.warning,
-    fontSize: 14,
-    lineHeight: 21,
   },
   message: {
     color: theme.colors.secondaryText,

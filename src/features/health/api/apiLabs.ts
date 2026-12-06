@@ -4,17 +4,9 @@ import { fetch } from "expo/fetch";
 import { Platform } from "react-native";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
-const LABS_UPLOAD_DEMO_ENABLED =
-  process.env.EXPO_PUBLIC_LABS_UPLOAD_DEMO_ENABLED === "true";
 
 export type LabUploadMeasurementId =
-  | "tsh"
-  | "freeT4"
-  | "freeT3"
-  | "trab"
-  | "tsi"
-  | "tpo"
-  | "selenium";
+  "tsh" | "freeT4" | "freeT3" | "trab" | "tsi" | "tpo" | "selenium";
 
 export type LabUploadMeasurement = {
   value?: number | null;
@@ -42,10 +34,6 @@ const measurementIds: LabUploadMeasurementId[] = [
   "tpo",
   "selenium",
 ];
-
-export function isLabsUploadDemoEnabled(): boolean {
-  return __DEV__ && LABS_UPLOAD_DEMO_ENABLED;
-}
 
 function parseErrorMessage(body: unknown, fallback: string): string {
   if (typeof body !== "object" || body === null) {
@@ -88,11 +76,19 @@ function isValidMeasurementValue(value: unknown): boolean {
     referenceRange?: unknown;
   };
 
-  if (maybe.value !== undefined && maybe.value !== null && typeof maybe.value !== "number") {
+  if (
+    maybe.value !== undefined &&
+    maybe.value !== null &&
+    typeof maybe.value !== "number"
+  ) {
     return false;
   }
 
-  if (maybe.unit !== undefined && maybe.unit !== null && typeof maybe.unit !== "string") {
+  if (
+    maybe.unit !== undefined &&
+    maybe.unit !== null &&
+    typeof maybe.unit !== "string"
+  ) {
     return false;
   }
 
@@ -106,11 +102,19 @@ function isValidMeasurementValue(value: unknown): boolean {
       high?: unknown;
     };
 
-    if (range.low !== undefined && range.low !== null && typeof range.low !== "number") {
+    if (
+      range.low !== undefined &&
+      range.low !== null &&
+      typeof range.low !== "number"
+    ) {
       return false;
     }
 
-    if (range.high !== undefined && range.high !== null && typeof range.high !== "number") {
+    if (
+      range.high !== undefined &&
+      range.high !== null &&
+      typeof range.high !== "number"
+    ) {
       return false;
     }
   }
@@ -139,11 +143,17 @@ function isLabUploadResponse(value: unknown): value is LabUploadResponse {
     return false;
   }
 
-  if (candidate.collectedAt !== null && typeof candidate.collectedAt !== "string") {
+  if (
+    candidate.collectedAt !== null &&
+    typeof candidate.collectedAt !== "string"
+  ) {
     return false;
   }
 
-  if (typeof candidate.measurements !== "object" || candidate.measurements === null) {
+  if (
+    typeof candidate.measurements !== "object" ||
+    candidate.measurements === null
+  ) {
     return false;
   }
 
@@ -305,7 +315,9 @@ function describePayloadShape(value: unknown): string {
   return `object{${typedKeys.join(",")}}`;
 }
 
-function normalizeLabUploadResponse(value: LabUploadResponse): LabUploadResponse {
+function normalizeLabUploadResponse(
+  value: LabUploadResponse,
+): LabUploadResponse {
   const normalizedMeasurements = measurementIds.reduce(
     (result, id) => {
       const measurement = value.measurements[id];
@@ -326,10 +338,6 @@ export async function uploadLabPdf(
   token?: string | null,
   signal?: AbortSignal,
 ): Promise<LabUploadResponse> {
-  if (!isLabsUploadDemoEnabled()) {
-    throw new Error("Medical document upload demo is disabled.");
-  }
-
   if (!API_URL) {
     throw new Error("API URL is not configured.");
   }
