@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { StyleSheet, Text, Pressable } from "react-native";
+import { Alert, StyleSheet, Text, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, Stack } from "expo-router";
+import { ResultStorage } from "@/features/track/resultstorage";
 
 const questions = [
   {
@@ -64,66 +65,6 @@ const questions = [
     options: ["Yes", "No"],
     value: "Yes"
   },
-  {
-    component: "Dry Eyes Severity",
-    question: "If your eyes have been feeling dry, gritty, or burning, would you describe it as:",
-    options: ["Mild", "Moderate", "Severe", "N/A"],
-  },
-  {
-    component: "Dry Eyes Stability",
-    question: "If your eyes have been feeling dry, gritty, or burning, over the last three months, would you describe this as:",
-    options: ["Stable", "Worsening", "Improving", "N/A"],
-  },
-  {
-    component: "Tearing Severity",
-    question: "If your eyes have been watering up more than usual, with occasional dripping, would you describe it as:",
-    options: ["Mild", "Moderate", "Severe", "N/A"],
-  },
-  {
-    component: "Tearing Stability",
-    question: "If your eyes have been watering up more than usual, over the last three months, would you describe this as:",
-    options: ["Stable", "Worsening", "Improving", "N/A"],
-  },
-  {
-    component: "Diplopia Severity",
-    question: "If you have been experiencing double vision, would you describe it as:",
-    options: ["Mild", "Moderate", "Severe", "N/A"],
-  },
-  {
-    component: "Diplopia Stability",
-    question: "If your eyes have been experiencing double vision, over the last three months, would you describe this as:",
-    options: ["Stable", "Worsening", "Improving", "N/A"],
-  },
-  {
-    component: "Eyelid Retraction Severity",
-    question: "If your upper eyelid is sitting lower or higher than usual, causing your eyes to appear wider, would you describe it as:",
-    options: ["Mild", "Moderate", "Severe", "N/A"],
-  },
-  {
-    component: "Eyelid Retraction Stability",
-    question: "If your upper eyelid is sitting lower or higher than usual, causing your eyes to appear wider, over the last three months, would you describe this as:",
-    options: ["Stable", "Worsening", "Improving", "N/A"],
-  },
-  {
-    component: "Photophobia Severity",
-    question: "If you are experiencing sensitivity to light causing discomfort or difficulty keeping eyes open, would you describe it as:",
-    options: ["Mild", "Moderate", "Severe", "N/A"],
-  },
-  {
-    component: "Photophobia Stability",
-    question: "If you are experiencing sensitivity to light causing discomfort or difficulty keeping eyes open, over the last three months, would you describe this as:",
-    options: ["Stable", "Worsening", "Improving", "N/A"],
-  },
-  {
-    component: "Color Sensitivity Severity",
-    question: "If you are experiencing color sensitivity, would you describe it as:",
-    options: ["Mild", "Moderate", "Severe", "N/A"],
-  },
-  {
-    component: "Color Sensitivity Stability",
-    question: "If you are experiencing color sensitivity, over the last three months, would you describe this as:",
-    options: ["Stable", "Worsening", "Improving", "N/A"],
-  },
 ];
 
 export default function QuizScreen() {
@@ -132,13 +73,14 @@ export default function QuizScreen() {
   const [score, setScore] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [userAnswers, setUserAnswers] = useState<{ component: string, question: string, answer: string }[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
 
   const handleSelect = (answer: string) => {
     setSelectedAnswer(answer);
   };
 
-  const handleSubmit = () => {
-    if (selectedAnswer === null) return;
+  const handleSubmit = async () => {
+    if (selectedAnswer === null || isSaving) return;
 
     const answer = {
       component: questions[currentQuestion].component,
@@ -148,21 +90,36 @@ export default function QuizScreen() {
     };
     const nextScore = score + answer.points;
     const nextAnswers = [...userAnswers, answer];
-    setUserAnswers(nextAnswers);
-    setScore(nextScore);
-
-    setSelectedAnswer(null);
 
     if (currentQuestion < questions.length - 1) {
+      setUserAnswers(nextAnswers);
+      setScore(nextScore);
+      setSelectedAnswer(null);
       setCurrentQuestion(currentQuestion + 1);
     } else {
-      router.replace({
-        pathname: "/track/assessment/casresult",
-        params: {
+      setIsSaving(true);
+      try {
+        await ResultStorage.save({
+          type: "cas",
           score: nextScore,
-          answers: JSON.stringify(nextAnswers),
-        },
-      });
+          answers: nextAnswers,
+          date: new Date().toISOString(),
+        });
+        router.replace({
+          pathname: "/track/assessment/casresult",
+          params: {
+            score: nextScore,
+            answers: JSON.stringify(nextAnswers),
+          },
+        });
+      } catch (error) {
+        Alert.alert(
+          "Unable to save assessment",
+          error instanceof Error ? error.message : "Please try again.",
+        );
+      } finally {
+        setIsSaving(false);
+      }
     }
   };
 
@@ -192,13 +149,17 @@ export default function QuizScreen() {
         <Pressable
           style={[
             styles.submitButton,
-            !selectedAnswer && styles.disabledButton
+            (!selectedAnswer || isSaving) && styles.disabledButton
           ]}
           onPress={handleSubmit}
-          disabled={!selectedAnswer}
+          disabled={!selectedAnswer || isSaving}
         >
           <Text style={styles.submitButtonText}>
-            {currentQuestion < questions.length - 1 ? "Next" : "Submit"}
+            {isSaving
+              ? "Saving..."
+              : currentQuestion < questions.length - 1
+                ? "Next"
+                : "Submit"}
           </Text>
         </Pressable>
       </SafeAreaView>

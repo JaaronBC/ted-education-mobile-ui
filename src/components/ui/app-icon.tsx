@@ -25,6 +25,7 @@ import {
   ChevronUp,
   Aperture,
   RotateCw,
+  NotepadText
 } from "lucide-react-native";
 import type { ColorValue } from "react-native";
 export type AppIconName = keyof typeof icons;
@@ -64,6 +65,7 @@ const icons = {
   OpenDropdown: ChevronUp,
   Snap: Aperture,
   Flip: RotateCw,
+  SymptomTest: NotepadText,
 };
 
 const AppIcon = (props: AppIconProps) => {

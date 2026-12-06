@@ -30,18 +30,25 @@ export default function TrackScreen() {
               link="/track/assessment/casland"
             />
             <TrackCard
+              icon="SymptomTest"
+              name="Symptom Assessment"
+              accessibilityLabel="Symptom Assessment"
+              description="Take an assessment to evaluate and track your symptoms."
+              link="/track/sassessment/symptomland"
+            />
+            <TrackCard
               icon="Camera"
               name="Photography"
-              accessibilityLabel="Track"
+              accessibilityLabel="Photography"
               description="Take guided photos for documentation."
               link="/track/photography"
             />
             <TrackCard
               icon="Results"
               name="View Results"
-              accessibilityLabel="My Health"
+              accessibilityLabel="Results"
               description="View CAS assessment results for tracking."
-              link="/track/review"
+              link="/track/storage/review"
             />
             <DisclaimerCard
               name="Disclaimer:"
@@ -65,9 +72,5 @@ const styles = StyleSheet.create({
   },
   content: {
     gap: theme.spacing.sm,
-  },
-  description: {
-    ...theme.typography.body,
-    color: theme.colors.secondaryText,
   },
 });
