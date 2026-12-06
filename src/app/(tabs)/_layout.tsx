@@ -1,7 +1,12 @@
 import { Tabs } from "expo-router";
 import React from "react";
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import type { ColorValue } from 'react-native';
 import { useLanguage } from '../../i18n/LanguageContext';
+
+function getIconColor(color: ColorValue) {
+  return color == null || typeof color === 'number' ? '#618FA7' : color;
+}
 
 export default function Layout() {
   const {t}=useLanguage();
@@ -16,7 +21,7 @@ export default function Layout() {
                   <MaterialCommunityIcons 
                     name="home"
                     size={24}
-                    color={color}
+                    color={getIconColor(color)}
                   />
                 )
               }}
@@ -29,7 +34,7 @@ export default function Layout() {
                   <MaterialCommunityIcons 
                     name="book-open"
                     size={24}
-                    color={color}
+                    color={getIconColor(color)}
                   />
                 )
               }}
@@ -42,7 +47,7 @@ export default function Layout() {
                   <MaterialCommunityIcons 
                     name="chart-bar"
                     size={24}
-                    color={color}
+                    color={getIconColor(color)}
                   />
                 )
               }}
@@ -55,7 +60,7 @@ export default function Layout() {
                   <MaterialCommunityIcons 
                     name="heart"
                     size={24}
-                    color={color}
+                    color={getIconColor(color)}
                   />
                 )
               }}
@@ -68,7 +73,7 @@ export default function Layout() {
                   <MaterialCommunityIcons 
                     name="account"
                     size={24}
-                    color={color}
+                    color={getIconColor(color)}
                   />
                 )
               }}
