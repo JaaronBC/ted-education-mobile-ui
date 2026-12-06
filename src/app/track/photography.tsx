@@ -5,9 +5,10 @@ import { theme } from "@/constants/theme";
 import { Alert, Image, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import AppIcon from "@/components/ui/app-icon";
 
 const photoCriteria = ["Look left", "Look right"];
-const photoinstructions=["-blank\n -blank2\n", "-blank3\n  -blank4\n "];
+const photoinstructions = ["-blank\n -blank2\n", "-blank3\n  -blank4\n "];
 
 export default function ImagingScreen() {
   const [facing, setFacing] = useState<CameraType>("back");
@@ -124,7 +125,7 @@ export default function ImagingScreen() {
       </View>
     );
   }
-  
+
   if (instructions) {
     return (
       <View style={styles.centeredContainer}>
@@ -161,57 +162,57 @@ export default function ImagingScreen() {
           onCameraReady={() => setCameraReady(true)}
         />
       )}
-      <SafeAreaView
-        edges={["bottom"]}
-        style={styles.controlsOverlay}
-        pointerEvents="box-none"
-      >
-        <View style={styles.controls}>
-        {photoUri ? (
-          <>
-            <TouchableOpacity
-              style={styles.button}
-              onPress={() => setPhotoUri(null)}
-              disabled={saving}
-              accessibilityRole="button"
-            >
-              <Text style={styles.buttonText}>Retake</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.button, saving && styles.disabledButton]}
-              onPress={continueToNextCriteria}
-              disabled={saving}
-              accessibilityRole="button"
-            >
-              <Text style={styles.buttonText}>Next</Text>
-            </TouchableOpacity>
-          </>
-        ) : (
-          <>
-            <TouchableOpacity
-              style={styles.button}
-              onPress={toggleCameraFacing}
-              accessibilityRole="button"
-            >
-              <Text style={styles.buttonText}>Flip Camera</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.button,
-                (!cameraReady || saving) && styles.disabledButton,
-              ]}
-              onPress={takePicture}
-              disabled={!cameraReady || saving}
-              accessibilityRole="button"
-            >
-              <Text style={styles.buttonText}>
-                {saving ? "Saving..." : "Take Picture"}
-              </Text>
-            </TouchableOpacity>
-          </>
-        )}
-        </View>
-      </SafeAreaView>
+      <View style={styles.controlsOverlay} pointerEvents="box-none">
+        <SafeAreaView edges={["bottom"]} style={styles.bottomPanel}>
+          <View style={styles.controls}>
+          {photoUri ? (
+            <>
+              <TouchableOpacity
+                style={styles.button}
+                onPress={() => setPhotoUri(null)}
+                disabled={saving}
+                accessibilityRole="button"
+              >
+                <Text style={styles.buttonText}>Retake</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.button, saving && styles.disabledButton]}
+                onPress={continueToNextCriteria}
+                disabled={saving}
+                accessibilityRole="button"
+              >
+                <Text style={styles.buttonText}>Next</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+
+              <TouchableOpacity
+                style={styles.photoIcons}
+                onPress={toggleCameraFacing}
+                accessibilityRole="button"
+                accessibilityLabel="Flip camera"
+              >
+                <AppIcon icon="Flip" size={35} color={theme.colors.background} strokeWidth={2} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.photoIcons,
+                  (!cameraReady || saving) && styles.disabledButton,
+                ]}
+                onPress={takePicture}
+                disabled={!cameraReady || saving}
+                accessibilityRole="button"
+                accessibilityLabel={saving ? "Saving picture" : "Take picture"}
+              >
+                <AppIcon icon="Snap" size={35} color={theme.colors.background} strokeWidth={2} />
+              </TouchableOpacity>
+
+            </>
+          )}
+          </View>
+        </SafeAreaView>
+      </View>
     </View>
   );
 }
@@ -258,7 +259,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingVertical: 15,
     borderRadius: theme.borderRadius.full,
-    backgroundColor: theme.colors.darkBlue,
+    backgroundColor: theme.colors.primaryBlue,
+  },
+  photoIcons: {
+    width: 75,
+    height: 75,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: theme.borderRadius.full,
+    backgroundColor: theme.colors.primaryBlue,
   },
   controlsOverlay: {
     position: "absolute",
@@ -267,6 +276,10 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     justifyContent: "flex-end",
+  },
+  bottomPanel: {
+    backgroundColor: theme.colors.darkBlue,
+    paddingTop: 16,
   },
   disabledButton: {
     opacity: 0.5,

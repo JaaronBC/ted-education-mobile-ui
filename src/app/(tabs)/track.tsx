@@ -34,7 +34,7 @@ export default function TrackScreen() {
               name="Photography"
               accessibilityLabel="Track"
               description="Take guided photos for documentation."
-              link="/track/imaging"
+              link="/track/photography"
             />
             <TrackCard
               icon="Results"
