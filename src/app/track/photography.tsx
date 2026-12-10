@@ -7,8 +7,20 @@ import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AppIcon from "@/components/ui/app-icon";
 
-const photoCriteria = ["Look left", "Look right"];
-const photoinstructions = ["-blank\n -blank2\n", "-blank3\n  -blank4\n "];
+const photoCriteria = ["Upgaze", "Right Gaze", "Left Gaze", "Down Gaze", "Straight Ahead", "Worm's Eye View"];
+const photoGuides = [
+  require("../../../assets/images/photoguide1.png"),
+  require("../../../assets/images/photoguide2.png"),
+  require("../../../assets/images/photoguide3.png"),
+  require("../../../assets/images/photoguide4.png"),
+  require("../../../assets/images/photoguide5.png"),
+  require("../../../assets/images/photoguide6.png"),
+];
+const photographyTips = [
+  "Use a smartphone with good lighting.",
+  "Keep your head facing forward and hold the camera at eye level (1-2 feet away).",
+  "Move only your eyes, not your head.",
+];
 
 export default function ImagingScreen() {
   const [facing, setFacing] = useState<CameraType>("back");
@@ -23,6 +35,7 @@ export default function ImagingScreen() {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [completed, setCompleted] = useState(false);
   const cameraRef = useRef<CameraView>(null);
+  const [overview, setOverview] = useState(true);
   const [instructions, setInstructions] = useState(true);
 
   async function takePicture() {
@@ -126,14 +139,39 @@ export default function ImagingScreen() {
     );
   }
 
+  if (overview) {
+    return (
+      <View style={styles.centeredContainer}>
+        <Text style={styles.title}>Before Taking Photos:</Text>
+        {photographyTips.map((tip) => (
+          <View key={tip} style={styles.row}>
+            <Text style={styles.bullet}>•</Text>
+            <Text style={styles.tiptext}>{tip}</Text>
+          </View>
+        ))}
+        <TouchableOpacity
+          style={[styles.button, styles.startButton]}
+          onPress={() => setOverview(false)}
+          accessibilityRole="button"
+        >
+          <Text style={styles.buttonText}>Continue</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
   if (instructions) {
     return (
       <View style={styles.centeredContainer}>
         <Text style={styles.stepCount}>
           Photo {currentStep + 1} of {photoCriteria.length}
         </Text>
-        <Text style={styles.title}>{photoCriteria[currentStep]}</Text>
-        <Text style={styles.message}>{photoinstructions[currentStep]}</Text>
+        <Image
+          source={photoGuides[currentStep]}
+          style={styles.guideImage}
+          resizeMode="contain"
+          accessibilityLabel={`${photoCriteria[currentStep]} photography guide`}
+        />
         <TouchableOpacity
           style={styles.button}
           onPress={() => setInstructions(false)}
@@ -238,6 +276,30 @@ const styles = StyleSheet.create({
     ...theme.typography.body,
     marginBottom: 16,
     textAlign: "center",
+  },
+  guideImage: {
+    width: "100%",
+    height: 230,
+    marginVertical: 12,
+  },
+  row: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "flex-start",
+    marginBottom: 12,
+  },
+  bullet: {
+    ...theme.typography.heading,
+    marginRight: 8,
+    lineHeight: 24,
+  },
+  tiptext: {
+    ...theme.typography.body,
+    flex: 1,
+  },
+  startButton: {
+    width: "100%",
+    marginTop: 16,
   },
   camera: {
     flex: 1,
