@@ -58,7 +58,8 @@
           "iosUrlScheme": "com.googleusercontent.apps.839211012526-qkq6pi3687nusk9i55rd3dmemd89h9dj"
         }
       ],
-      "expo-image"
+      "expo-image",
+      "expo-status-bar"
     ]
   }
 }
