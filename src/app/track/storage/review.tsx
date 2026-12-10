@@ -1,7 +1,14 @@
 import { useCallback, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useFocusEffect } from "expo-router";
 import { AppText as Text } from "@/components/ui/AppText";
+import AppButton from "@/components/ui/app-button";
 import ScreenContainer from "@/components/ui/screen-container";
 import SectionHeader from "@/components/ui/section-header";
 import { theme } from "@/constants/theme";
@@ -56,6 +63,37 @@ function ResultSection({
 export default function ResultScreen() {
   const [results, setResults] = useState<Results | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isClearing, setIsClearing] = useState(false);
+
+  const handleClearAll = () => {
+    Alert.alert(
+      "Clear all results?",
+      "This will permanently remove all saved results.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Clear all",
+          style: "destructive",
+          onPress: async () => {
+            setIsClearing(true);
+            try {
+              await ResultStorage.clearAll();
+              setResults({ cas: [], symptom: [] });
+            } catch (clearError: unknown) {
+              Alert.alert(
+                "Unable to clear results",
+                clearError instanceof Error
+                  ? clearError.message
+                  : "Please try again.",
+              );
+            } finally {
+              setIsClearing(false);
+            }
+          },
+        },
+      ],
+    );
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -102,6 +140,14 @@ export default function ResultScreen() {
               </View>
             ) : (
               <>
+                {(results.cas.length > 0 || results.symptom.length > 0) && (
+                  <AppButton
+                    title={isClearing ? "Clearing..." : "Clear All Results"}
+                    variant="secondary"
+                    disabled={isClearing}
+                    onPress={handleClearAll}
+                  />
+                )}
                 <ResultSection title="CAS Assessment" results={results.cas} />
                 <ResultSection
                   title="Symptom Assessment"

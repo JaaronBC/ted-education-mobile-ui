@@ -95,4 +95,8 @@ async function save(result: Result): Promise<void> {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
 }
 
-export const ResultStorage = { getAll, save };
+async function clearAll(): Promise<void> {
+    await AsyncStorage.removeItem(STORAGE_KEY);
+}
+
+export const ResultStorage = { getAll, save, clearAll };
