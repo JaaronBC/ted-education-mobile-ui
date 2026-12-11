@@ -120,10 +120,6 @@ export default function LabsScreen() {
   }
 
   async function saveReviewedReport(report: LabReport) {
-    if (savingReport) {
-      return;
-    }
-
     setSavingReport(true);
 
     try {

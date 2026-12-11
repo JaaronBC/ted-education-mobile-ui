@@ -122,54 +122,6 @@ function isValidMeasurementValue(value: unknown): boolean {
   return true;
 }
 
-function isLabUploadResponse(value: unknown): value is LabUploadResponse {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-
-  const candidate = value as {
-    message?: unknown;
-    filename?: unknown;
-    size?: unknown;
-    collectedAt?: unknown;
-    measurements?: unknown;
-  };
-
-  if (
-    typeof candidate.message !== "string" ||
-    typeof candidate.filename !== "string" ||
-    typeof candidate.size !== "number"
-  ) {
-    return false;
-  }
-
-  if (
-    candidate.collectedAt !== null &&
-    typeof candidate.collectedAt !== "string"
-  ) {
-    return false;
-  }
-
-  if (
-    typeof candidate.measurements !== "object" ||
-    candidate.measurements === null
-  ) {
-    return false;
-  }
-
-  const measurements = candidate.measurements as Record<string, unknown>;
-
-  return measurementIds.every((id) => {
-    const measurement = measurements[id];
-
-    if (measurement === null || measurement === undefined) {
-      return true;
-    }
-
-    return isValidMeasurementValue(measurement);
-  });
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -384,7 +336,7 @@ export async function uploadLabPdf(
 
   const coerced = coerceLabUploadResponse(unwrappedPayload);
 
-  if (!coerced || !isLabUploadResponse(coerced)) {
+  if (!coerced) {
     const rawShape = describePayloadShape(payload);
     const unwrappedShape = describePayloadShape(unwrappedPayload);
     throw new Error(

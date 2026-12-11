@@ -30,10 +30,6 @@ export default function LabPdfUpload({
   const interactionDisabled = disabled || uploading;
 
   async function pickAndUploadPdf() {
-    if (interactionDisabled) {
-      return;
-    }
-
     setErrorMessage("");
     setStatus("");
 
