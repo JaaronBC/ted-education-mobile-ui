@@ -489,7 +489,11 @@ describe('Medical document privacy', () => {
           name: 'synthetic.pdf',
         })).rejects.toThrow('API URL is not configured.');
       } finally {
-        process.env.EXPO_PUBLIC_API_URL = previousUrl;
+        if (previousUrl === undefined) {
+          delete process.env.EXPO_PUBLIC_API_URL;
+        } else {
+          process.env.EXPO_PUBLIC_API_URL = previousUrl;
+        }
       }
     }
   );

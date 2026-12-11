@@ -72,6 +72,10 @@ export default function LabReviewModal({
   }
 
   async function onModalSave() {
+    if (submitting) {
+      return;
+    }
+
     const result = buildValidatedLabReport(form);
 
     if (!result.ok) {

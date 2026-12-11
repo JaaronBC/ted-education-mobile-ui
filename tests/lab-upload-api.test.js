@@ -50,6 +50,15 @@ function response(status, bodyText) {
   };
 }
 
+function restoreApiUrl(previous) {
+  if (previous === undefined) {
+    delete process.env.EXPO_PUBLIC_API_URL;
+    return;
+  }
+
+  process.env.EXPO_PUBLIC_API_URL = previous;
+}
+
 let append;
 
 beforeEach(() => {
@@ -82,7 +91,7 @@ describe('Lab upload API contracts', () => {
         isolatedUploadLabPdf({ uri: 'file:///missing-url.pdf', name: 'missing-url.pdf' })
       ).rejects.toThrow('API URL is not configured.');
     } finally {
-      process.env.EXPO_PUBLIC_API_URL = configured;
+      restoreApiUrl(configured);
     }
   });
 

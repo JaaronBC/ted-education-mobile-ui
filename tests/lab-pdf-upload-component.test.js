@@ -17,7 +17,7 @@ jest.mock('../src/features/health/api/apiLabs', () => ({
 }));
 
 const React = require('react');
-const { render, fireEvent, waitFor } = require('@testing-library/react-native');
+const { render, fireEvent, waitFor, act } = require('@testing-library/react-native');
 const DocumentPicker = require('expo-document-picker');
 const { uploadLabPdf } = require('../src/features/health/api/apiLabs');
 const LabPdfUpload = require('../src/features/health/components/labs/lab-pdf-upload').default;
@@ -30,7 +30,9 @@ async function mount(props = {}) {
 }
 
 async function press(view, name) {
-  await fireEvent.press(view.getByText(name));
+  await act(async () => {
+    fireEvent.press(view.getByText(name));
+  });
 }
 
 beforeEach(() => {
@@ -169,11 +171,15 @@ describe('LabPdfUpload component behavior', () => {
       })
     );
 
-    fireEvent.press(view.getByText('Upload Lab Report'));
+    await act(async () => {
+      fireEvent.press(view.getByText('Upload Lab Report'));
+    });
 
     await waitFor(() => expect(view.getByText('Cancel')).toBeTruthy());
 
-    fireEvent.press(view.getByText('Cancel'));
+    await act(async () => {
+      fireEvent.press(view.getByText('Cancel'));
+    });
 
     await waitFor(() => expect(view.getByText('Upload canceled.')).toBeTruthy());
     expect(onUploadSuccess).not.toHaveBeenCalled();
