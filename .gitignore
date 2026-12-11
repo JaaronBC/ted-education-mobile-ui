@@ -67,3 +67,4 @@ tsconfig.before-demo-fix.json
 /t backup = path.join(
 /t targets = [
 /t *FIX CONNECTED ACCOUNTS RETRY*
+/t targets = \[
