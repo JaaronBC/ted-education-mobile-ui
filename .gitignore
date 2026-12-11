@@ -59,3 +59,11 @@ tsconfig.before-demo-fix.json
 
 # Generated test coverage
 /coverage/
+
+# Additional generated coverage reports
+/coverage-*/
+
+# Accidental script artifacts
+/t backup = path.join(
+/t targets = [
+/t *FIX CONNECTED ACCOUNTS RETRY*
