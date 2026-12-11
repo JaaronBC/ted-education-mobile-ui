@@ -49,6 +49,15 @@ type Draft = AccessibilityPreferences & {
   revision: number;
 };
 
+export function discardPreferenceDraft(
+  current: Draft | null,
+  expectedRevision: number,
+): Draft | null {
+  return current?.revision === expectedRevision
+    ? null
+    : current;
+}
+
 type SaveResult = {
   scope: string;
   revision: number;
@@ -96,11 +105,26 @@ export function AccessibilityProvider({
   const [draft, setDraft] =
     useState<Draft | null>(null);
 
+  // Discard an obsolete render-state draft before committing
+  // a render for a different account.
+  if (draft && draft.scope !== scope) {
+    setDraft(null);
+  }
+
   const [result, setResult] =
     useState<SaveResult | null>(null);
 
   const draftRef = useRef<Draft | null>(null);
   const revision = useRef(0);
+
+  // Reconcile the imperative persistence reference separately.
+  useEffect(() => {
+    const previous = draftRef.current;
+
+    if (previous && previous.scope !== scope) {
+      draftRef.current = null;
+    }
+  }, [scope]);
 
   const guestQueue =
     useRef<Promise<void>>(Promise.resolve());
@@ -292,14 +316,7 @@ export function AccessibilityProvider({
   useEffect(() => {
     if (!ready || !draft) return;
 
-    if (draft.scope !== scope) {
-      if (draftRef.current?.revision === draft.revision) {
-        draftRef.current = null;
-        setDraft(null);
-      }
-
-      return;
-    }
+    // Drafts from another scope are discarded during rendering.
 
     // The setup flow saves its preferences explicitly.
     if (owner && !completed) return;
@@ -362,9 +379,7 @@ export function AccessibilityProvider({
           });
 
           setDraft(previous =>
-            previous?.revision === draftRevision
-              ? null
-              : previous,
+            discardPreferenceDraft(previous, draftRevision)
           );
 
         } catch {

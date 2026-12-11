@@ -148,6 +148,7 @@ function SessionManagerContent({
     async function run(
       operation: 'refresh' | 'revoke' | 'all' = 'refresh',
       targetId?: string,
+      confirmedRevision?: number,
     ): Promise<void> {
       const validEpoch = () =>
         mounted.current &&
@@ -167,7 +168,10 @@ function SessionManagerContent({
 
       if (
         operation !== 'refresh' &&
-        AppState.currentState !== 'active'
+        (
+          AppState.currentState !== 'active' ||
+          confirmedRevision !== revision.current.value
+        )
       ) {
         return;
       }
@@ -186,7 +190,8 @@ function SessionManagerContent({
 
       try {
         if (operation === 'all') {
-          if (!current()) return;
+          // The operation passed the current-view gate above, with no await
+          // before this branch, so this second check cannot observe a change.
 
           // SessionContext handles server revocation
           // and secure local credential cleanup.
@@ -301,11 +306,10 @@ function SessionManagerContent({
     };
   }, [epoch, execute]);
 
-  function mayConfirm(viewRevision: number) {
+  function mayConfirm() {
     return (
       mounted.current &&
       focused.current &&
-      revision.current.value === viewRevision &&
       !locked.current &&
       epoch === sessionGeneration() &&
       AppState.currentState === 'active'
@@ -317,7 +321,7 @@ function SessionManagerContent({
 
     if (
       session.current ||
-      !mayConfirm(viewRevision)
+      !mayConfirm()
     ) {
       return;
     }
@@ -334,9 +338,7 @@ function SessionManagerContent({
           text: tr10("Revoke"),
           style: 'destructive',
           onPress: () => {
-            if (mayConfirm(viewRevision)) {
-              void execute('revoke', session.id);
-            }
+            void execute('revoke', session.id, viewRevision);
           },
         },
       ],
@@ -346,7 +348,7 @@ function SessionManagerContent({
   function confirmAll() {
     const viewRevision = revision.current.value;
 
-    if (!mayConfirm(viewRevision)) return;
+    if (!mayConfirm()) return;
 
     Alert.alert(
       tr10("Sign out of all devices?"),
@@ -360,9 +362,7 @@ function SessionManagerContent({
           text: tr10("Sign out"),
           style: 'destructive',
           onPress: () => {
-            if (mayConfirm(viewRevision)) {
-              void execute('all');
-            }
+            void execute('all', undefined, viewRevision);
           },
         },
       ],

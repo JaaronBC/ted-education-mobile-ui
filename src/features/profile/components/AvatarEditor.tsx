@@ -2,8 +2,12 @@ import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, AppState,
-  Pressable, StyleSheet, View
+  ActivityIndicator,
+  Alert,
+  AppState,
+  Pressable,
+  StyleSheet,
+  View,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
@@ -43,15 +47,10 @@ function AvatarEditorSession({
   epoch: number;
 }) {
   const { tr: tr10 } = useLocale10();
-
   const { getToken } = useSession();
 
-  const [url, setUrl] =
-    useState<string | null>(null);
-
-  const [selected, setSelected] =
-    useState<SelectedPhoto | null>(null);
-
+  const [url, setUrl] = useState<string | null>(null);
+  const [preview, setPreview] = useState<SelectedPhoto | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -71,10 +70,7 @@ function AvatarEditorSession({
   }, []);
 
   function isCurrent() {
-    return (
-      mounted.current &&
-      epoch === sessionGeneration()
-    );
+    return mounted.current && epoch === sessionGeneration();
   }
 
   function assertCurrent() {
@@ -90,10 +86,8 @@ function AvatarEditorSession({
 
     locked.current = true;
     revision.current.value++;
-
     setBusy(true);
     setMessage('');
-
     return true;
   }
 
@@ -105,60 +99,60 @@ function AvatarEditorSession({
     }
   }
 
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    let reading = false;
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      let reading = false;
 
-    async function loadAvatar() {
-      if (
-        !active ||
-        reading ||
-        locked.current ||
-        epoch !== sessionGeneration()
-      ) {
-        return;
-      }
-
-      reading = true;
-      const requestRevision = revision.current.value;
-
-      function current() {
-        return (
-          active &&
-          mounted.current &&
-          epoch === sessionGeneration() &&
-          requestRevision === revision.current.value
-        );
-      }
-
-      try {
-        const token = await getToken();
-
-        if (!current() || !token) return;
-
-        const result = await avatarApi.get(token);
-
-        if (current()) {
-          setUrl(result.url);
+      async function loadAvatar() {
+        if (
+          !active ||
+          reading ||
+          locked.current ||
+          epoch !== sessionGeneration()
+        ) {
+          return;
         }
-      } catch {
-        if (current()) {
-          setUrl(null);
-          setMessage('Profile photo unavailable.');
+
+        reading = true;
+        const requestRevision = revision.current.value;
+
+        function current() {
+          return (
+            active &&
+            mounted.current &&
+            epoch === sessionGeneration() &&
+            requestRevision === revision.current.value
+          );
         }
-      } finally {
-        reading = false;
+
+        try {
+          const token = await getToken();
+
+          if (!current() || !token) return;
+
+          const result = await avatarApi.get(token);
+
+          if (current()) {
+            setUrl(result.url);
+          }
+        } catch {
+          if (current()) {
+            setUrl(null);
+            setMessage('Profile photo unavailable.');
+          }
+        } finally {
+          reading = false;
+        }
       }
-    }
 
-    void loadAvatar();
-
-    const timer = setInterval(() => {
       void loadAvatar();
-    }, 240000);
 
-    const appStateSubscription =
-      AppState.addEventListener(
+      const timer = setInterval(() => {
+        void loadAvatar();
+      }, 240000);
+
+      const appStateSubscription = AppState.addEventListener(
         'change',
         state => {
           if (state === 'active') {
@@ -167,24 +161,24 @@ function AvatarEditorSession({
         },
       );
 
-    return () => {
-      active = false;
-      clearInterval(timer);
-      appStateSubscription.remove();
-    };
-  }, [epoch, getToken]));
+      return () => {
+        active = false;
+        clearInterval(timer);
+        appStateSubscription.remove();
+      };
+    }, [epoch, getToken]),
+  );
 
-  async function choose() {
+  async function chooseAndUpload() {
     if (!beginOperation()) return;
 
     try {
-      const result =
-        await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
-          allowsEditing: true,
-          aspect: [1, 1],
-          quality: 0.8,
-        });
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
 
       assertCurrent();
 
@@ -202,57 +196,48 @@ function AvatarEditorSession({
         return;
       }
 
-      const mimeType =
-        photo.mimeType ?? 'image/jpeg';
+      const mimeType = photo.mimeType ?? 'image/jpeg';
 
       if (
-        !['image/jpeg', 'image/png', 'image/webp']
-          .includes(mimeType)
+        !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)
       ) {
         setMessage('Use JPEG, PNG or WebP.');
         return;
       }
 
-      setSelected({
+      const selectedPhoto = {
         uri: photo.uri,
         mimeType,
-      });
-    } catch {
-      if (isCurrent()) {
-        setMessage('Could not open image library.');
-      }
-    } finally {
-      endOperation();
-    }
-  }
+      };
 
-  async function save() {
-    if (!selected || !beginOperation()) return;
+      setPreview(selectedPhoto);
 
-    try {
       const token = await getToken();
 
       assertCurrent();
 
-      if (!token) throw Error('Sign in again.');
+      if (!token) {
+        throw Error('Sign in again.');
+      }
 
-      const result = await avatarApi.upload(
+      const uploadResult = await avatarApi.upload(
         token,
-        selected.uri,
-        selected.mimeType,
+        selectedPhoto.uri,
+        selectedPhoto.mimeType,
       );
 
       assertCurrent();
 
-      setUrl(result.url);
-      setSelected(null);
+      setUrl(uploadResult.url);
+      setPreview(null);
       setMessage('Profile photo updated.');
     } catch (error) {
       if (isCurrent()) {
+        setPreview(null);
         setMessage(
           error instanceof Error
             ? error.message
-            : 'Upload could not be confirmed.'
+            : 'Upload could not be confirmed.',
         );
       }
     } finally {
@@ -274,7 +259,7 @@ function AvatarEditorSession({
 
       assertCurrent();
 
-      setSelected(null);
+      setPreview(null);
       setUrl(null);
       setMessage('Profile photo removed.');
     } catch (error) {
@@ -282,7 +267,7 @@ function AvatarEditorSession({
         setMessage(
           error instanceof Error
             ? error.message
-            : 'Removal could not be confirmed.'
+            : 'Removal could not be confirmed.',
         );
       }
     } finally {
@@ -290,72 +275,72 @@ function AvatarEditorSession({
     }
   }
 
+  const displayUri = preview?.uri || url || null;
+
   return (
     <View style={styles.wrapper}>
-      <View style={styles.avatar}>
-        {selected || url ? (
-          <Image
-            source={{ uri: selected?.uri || url || undefined }}
-            style={styles.photo}
-            accessibilityLabel={tr10("Profile photo")}
-            cachePolicy="none"
-          />
-        ) : (
-          <Text style={styles.placeholder}>{tr10("Profile photo")}</Text>
-        )}
+      <View style={styles.avatarShell}>
+        <View style={styles.avatar}>
+          {displayUri ? (
+            <Image
+              source={{ uri: displayUri }}
+              style={styles.photo}
+              accessibilityLabel={tr10('Profile photo')}
+              cachePolicy="none"
+            />
+          ) : (
+            <Text style={styles.placeholder}>{tr10('Profile photo')}</Text>
+          )}
+          {busy ? (
+            <View style={styles.loadingOverlay}>
+              <ActivityIndicator color={C.background} />
+            </View>
+          ) : null}
+        </View>
       </View>
 
-      <Pressable
-        accessibilityRole="button"
-        disabled={busy}
-        style={styles.action}
-        onPress={() => { void choose(); }}
-      >
-        <Text style={styles.actionText}>{tr10("Choose photo")}</Text>
-      </Pressable>
-
-      {selected ? (
-        <View style={styles.actions}>
-          <Pressable accessibilityRole="button" accessibilityState={{disabled: Boolean(busy)}}
-            disabled={busy}
-            style={styles.action}
-            onPress={() => { void save(); }}
-          >
-            <Text style={styles.actionText}>{tr10("Save photo")}</Text>
-          </Pressable>
-
-          <Pressable accessibilityRole="button" accessibilityState={{disabled: Boolean(busy)}}
-            disabled={busy}
-            style={styles.action}
-            onPress={() => setSelected(null)}
-          >
-            <Text style={styles.actionText}>{tr10("Cancel preview")}</Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {!selected && url ? (
-        <Pressable accessibilityRole="button" accessibilityState={{disabled: Boolean(busy)}}
+      <View style={styles.buttonRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: Boolean(busy) }}
           disabled={busy}
-          style={styles.action}
-          onPress={() => Alert.alert(
-            tr10("Remove profile photo?"),
-            'Your default avatar will be restored.',
-            [
-              { text: tr10("Cancel"), style: 'cancel' },
-              {
-                text: tr10("Remove"),
-                style: 'destructive',
-                onPress: () => { void remove(); }
-              }
-            ]
-          )}
+          style={[styles.primaryAction, busy && styles.disabledAction]}
+          onPress={() => {
+            void chooseAndUpload();
+          }}
         >
-          <Text style={styles.remove}>{tr10("Remove photo")}</Text>
+          <Text style={styles.primaryActionText}>{tr10('Choose photo')}</Text>
         </Pressable>
-      ) : null}
 
-      {busy ? <ActivityIndicator /> : null}
+        {url ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: Boolean(busy) }}
+            disabled={busy}
+            style={[styles.secondaryAction, busy && styles.disabledAction]}
+            onPress={() =>
+              Alert.alert(
+                tr10('Remove profile photo?'),
+                'Your default avatar will be restored.',
+                [
+                  { text: tr10('Cancel'), style: 'cancel' },
+                  {
+                    text: tr10('Remove'),
+                    style: 'destructive',
+                    onPress: () => {
+                      void remove();
+                    },
+                  },
+                ],
+              )
+            }
+          >
+            <Text style={styles.secondaryActionText}>
+              {tr10('Remove photo')}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
 
       {message ? (
         <Text accessibilityLiveRegion="polite" style={styles.message}>
@@ -369,46 +354,77 @@ function AvatarEditorSession({
 const styles = StyleSheet.create({
   wrapper: {
     alignItems: 'center',
-    gap: 9,
-    paddingVertical: 12
+    gap: 12,
+    paddingVertical: 12,
+  },
+  avatarShell: {
+    padding: 4,
+    borderRadius: 60,
+    backgroundColor: '#F3F7F9',
   },
   avatar: {
-    width: 104,
-    height: 104,
-    borderRadius: 52,
+    width: 112,
+    height: 112,
+    borderRadius: 56,
     overflow: 'hidden',
     backgroundColor: C.lightBlue,
     alignItems: 'center',
-    justifyContent: 'center'
+    justifyContent: 'center',
+    position: 'relative',
   },
   photo: {
     width: '100%',
-    height: '100%'
+    height: '100%',
   },
   placeholder: {
     color: C.darkBlue,
-    fontSize: 13
+    fontSize: 13,
   },
-  actions: {
+  loadingOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(31, 41, 51, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonRow: {
     flexDirection: 'row',
-    gap: 8
+    gap: 10,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
   },
-  action: {
-    padding: 10,
-    borderRadius: 10,
-    backgroundColor: C.lightBlue
+  primaryAction: {
+    minHeight: 44,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: C.lightBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  actionText: {
+  primaryActionText: {
     color: C.darkBlue,
-    fontWeight: '600'
+    fontSize: 14,
+    fontWeight: '600',
   },
-  remove: {
+  secondaryAction: {
+    minHeight: 44,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryActionText: {
     color: C.error,
-    fontWeight: '600'
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  disabledAction: {
+    opacity: 0.65,
   },
   message: {
     color: C.secondaryText,
     fontSize: 12,
-    textAlign: 'center'
-  }
+    textAlign: 'center',
+    maxWidth: 260,
+  },
 });

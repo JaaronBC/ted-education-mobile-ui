@@ -127,6 +127,7 @@ export default function LabTrendChart({
     <View style={styles.wrapper}>
       <View
         style={styles.chartFrame}
+        testID="lab-trend-frame"
         onLayout={(event) => {
           setChartWidth(event.nativeEvent.layout.width);
         }}
@@ -187,6 +188,7 @@ export default function LabTrendChart({
 
               return (
                 <Circle
+                  testID="lab-trend-point"
                   key={point.reportId}
                   cx={point.x}
                   cy={point.y}

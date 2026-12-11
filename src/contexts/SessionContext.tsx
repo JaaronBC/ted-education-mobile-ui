@@ -80,6 +80,21 @@ const SessionContext =
 
 const getToken = getValidAccessToken;
 
+export function commitProfileIfCurrent(
+  current: Account | null,
+  next: Account,
+  owner: string,
+  epoch: number,
+  currentEpoch: number,
+): Account | null {
+  if (
+    epoch !== currentEpoch ||
+    current?.id !== owner
+  ) return current;
+
+  return next;
+}
+
 export function SessionProvider({
   children,
 }: PropsWithChildren) {
@@ -490,16 +505,15 @@ export function SessionProvider({
             );
           }
 
-          setUser(current => {
-            if (
-              epoch !== sessionGeneration() ||
-              current?.id !== owner
-            ) {
-              return current;
-            }
-
-            return next;
-          });
+          setUser(current =>
+            commitProfileIfCurrent(
+              current,
+              next,
+              owner,
+              epoch,
+              sessionGeneration(),
+            )
+          );
 
           return next;
 

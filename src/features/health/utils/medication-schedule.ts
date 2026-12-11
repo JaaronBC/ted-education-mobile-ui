@@ -138,11 +138,18 @@ export function getScheduledOccurrencesForDate(
       continue;
     }
 
+    const times = getScheduleTimes(medication.schedule);
+
+    // Resolve unsupported schedule types to no times before applying the
+    // weekday filter. This keeps the fallback observable and preserves the
+    // empty result for schedules without a daily or weekly cadence.
     if (!hasScheduleForLocalDate(medication.schedule, localDate)) {
       continue;
     }
 
-    const times = getScheduleTimes(medication.schedule);
+    if (times.length === 0) {
+      continue;
+    }
 
     for (const time of times) {
       if (!isValidTimeKey(time)) {

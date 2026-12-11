@@ -48,11 +48,8 @@ export default function ImagingScreen() {
     setSortOpen(false);
   }
 
+  // The edit callback only exists on a viewer rendered for a selected report.
   function openEditFromViewer() {
-    if (!selectedReport) {
-      return;
-    }
-
     setFormMode("edit");
     setFormVisible(true);
     setViewerVisible(false);
@@ -156,13 +153,13 @@ export default function ImagingScreen() {
         <ImagingReportFormModal
           key={
             formMode === "edit"
-              ? `edit-${selectedReportId ?? "none"}`
+              ? `edit-${selectedReportId!}`
               : "create"
           }
           visible={formVisible}
           mode={formMode}
           initialReport={
-            formMode === "edit" ? (selectedReport ?? undefined) : undefined
+            formMode === "edit" ? selectedReport! : undefined
           }
           onCancel={() => setFormVisible(false)}
           onSave={saveReport}

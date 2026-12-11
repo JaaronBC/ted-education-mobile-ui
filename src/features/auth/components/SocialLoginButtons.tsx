@@ -37,7 +37,7 @@ export default function SocialLoginButtons({
   const [googleBusy, setGoogleBusy] = useState(false);
 
   const handleGooglePress = async () => {
-    if (googleBusy) return;
+    // The Pressable is disabled while this operation is active.
     setGoogleBusy(true);
 
     try {
