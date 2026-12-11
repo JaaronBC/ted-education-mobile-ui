@@ -1,0 +1,13 @@
+[1mdiff --git a/src/features/profile/components/ConnectedAccounts.tsx b/src/features/profile/components/ConnectedAccounts.tsx[m
+[1mindex ea14c58..0cfd2b9 100644[m
+[1m--- a/src/features/profile/components/ConnectedAccounts.tsx[m
+[1m+++ b/src/features/profile/components/ConnectedAccounts.tsx[m
+[36m@@ -606,7 +606,7 @@[m [mfunction ConnectionsContent({[m
+ [m
+       <Pressable[m
+         accessibilityRole="button"[m
+[31m-        disabled={formBlocked}[m
+[32m+[m[32m        disabled={busy || verification.busy || loading}[m
+         style={styles.secondaryButton}[m
+         onPress={() => {[m
+           cancel();[m
