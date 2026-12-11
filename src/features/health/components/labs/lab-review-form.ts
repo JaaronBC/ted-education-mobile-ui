@@ -1,3 +1,4 @@
+import { newHealthId } from "../../storage/healthRepository";
 import {
   labMeasurementDefinitions,
   type LabMeasurementId,
@@ -35,6 +36,7 @@ export type LabReviewFieldErrors = {
 
 export type LabReviewValidationErrors = {
   collectionDate?: string;
+  general?: string;
   measurements: Partial<Record<LabMeasurementId, LabReviewFieldErrors>>;
 };
 
@@ -64,9 +66,9 @@ function isValidCollectionDate(value: string): boolean {
     return false;
   }
 
-  const timestamp = new Date(trimmed).getTime();
-
-  return Number.isFinite(timestamp);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return false;
+  const date = new Date(trimmed + "T00:00:00.000Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === trimmed;
 }
 
 export function createReviewFormFromDraft(
@@ -122,10 +124,10 @@ export function buildValidatedLabReport(
       continue;
     }
 
-    if (valueParse.kind === "invalid") {
+    if (valueParse.kind === "invalid" || valueParse.value < 0) {
       measurementErrors[measurement.id] = {
         ...(measurementErrors[measurement.id] ?? {}),
-        value: "Enter a valid numeric result or leave it blank.",
+        value: "Enter a non-negative numeric result or leave it blank.",
       };
       continue;
     }
@@ -142,14 +144,14 @@ export function buildValidatedLabReport(
     const lowParse = parseNumericInput(fields.low);
     const highParse = parseNumericInput(fields.high);
 
-    if (lowParse.kind === "invalid") {
+    if (lowParse.kind === "invalid" || (lowParse.kind === "value" && lowParse.value < 0)) {
       measurementErrors[measurement.id] = {
         ...(measurementErrors[measurement.id] ?? {}),
         low: "Enter a valid number or leave blank.",
       };
     }
 
-    if (highParse.kind === "invalid") {
+    if (highParse.kind === "invalid" || (highParse.kind === "value" && highParse.value < 0)) {
       measurementErrors[measurement.id] = {
         ...(measurementErrors[measurement.id] ?? {}),
         high: "Enter a valid number or leave blank.",
@@ -199,7 +201,8 @@ export function buildValidatedLabReport(
   const hasMeasurementErrors = Object.keys(measurementErrors).length > 0;
   const hasDateError = Boolean(errors.collectionDate);
 
-  if (hasMeasurementErrors || hasDateError) {
+  if (!Object.values(measurements).some(Boolean)) errors.general = "Enter at least one measured result.";
+  if (hasMeasurementErrors || hasDateError || errors.general) {
     return {
       ok: false,
       errors,
@@ -209,7 +212,7 @@ export function buildValidatedLabReport(
   return {
     ok: true,
     report: {
-      id: `lab-${Date.now()}`,
+      id: newHealthId("lab"),
       pdfFileName: form.pdfFileName,
       collectedAt: form.collectedAt.trim(),
       measurements,

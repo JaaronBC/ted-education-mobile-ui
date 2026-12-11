@@ -1,4 +1,5 @@
-import { View, Text, StyleSheet, Pressable } from "react-native";
+import { View, StyleSheet, Pressable } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import { router, type Href } from "expo-router";
 import AppCard from "@/components/ui/app-card";
 import { theme } from "@/constants/theme";

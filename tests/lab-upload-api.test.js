@@ -88,7 +88,7 @@ describe('Lab upload API contracts', () => {
       });
 
       await expect(
-        isolatedUploadLabPdf({ uri: 'file:///missing-url.pdf', name: 'missing-url.pdf' })
+        isolatedUploadLabPdf({ uri: 'file:///missing-url.pdf', name: 'missing-url.pdf' }, 'synthetic-token')
       ).rejects.toThrow('API URL is not configured.');
     } finally {
       restoreApiUrl(configured);
@@ -126,19 +126,22 @@ describe('Lab upload API contracts', () => {
     expect(result).toEqual(payload);
   });
 
-  test('omits unsupported platform marker and authorization when token is absent', async () => {
+  test('omits unsupported platform marker but requires authorization', async () => {
     setPlatform('windows');
 
     const payload = createPayload();
     fetch.mockResolvedValue(response(200, JSON.stringify(payload)));
 
-    await uploadLabPdf({ uri: 'file:///lab.pdf', name: 'lab.pdf' });
+    await expect(uploadLabPdf({ uri: 'file:///lab.pdf', name: 'lab.pdf' })).rejects.toThrow('Sign in');
+    expect(fetch).not.toHaveBeenCalled();
+    await uploadLabPdf({ uri: 'file:///lab.pdf', name: 'lab.pdf' }, 'synthetic-token');
 
     expect(fetch).toHaveBeenCalledWith(
       'https://example.invalid/api/v1/health/labs/upload',
       expect.objectContaining({
         headers: {
           Accept: 'application/json',
+          Authorization: 'Bearer synthetic-token',
         },
       }),
     );
@@ -153,7 +156,7 @@ describe('Lab upload API contracts', () => {
     fetch.mockResolvedValue(response(status, body));
 
     await expect(
-      uploadLabPdf({ uri: 'file:///error.pdf', name: 'error.pdf' })
+      uploadLabPdf({ uri: 'file:///error.pdf', name: 'error.pdf' }, 'synthetic-token')
     ).rejects.toThrow(expected);
   });
 
@@ -165,7 +168,7 @@ describe('Lab upload API contracts', () => {
     );
 
     await expect(
-      uploadLabPdf({ uri: 'file:///wrapped.pdf', name: 'wrapped.pdf' })
+      uploadLabPdf({ uri: 'file:///wrapped.pdf', name: 'wrapped.pdf' }, 'synthetic-token')
     ).resolves.toEqual(payload);
   });
 
@@ -176,7 +179,7 @@ describe('Lab upload API contracts', () => {
     fetch.mockResolvedValue(response(200, embedded));
 
     await expect(
-      uploadLabPdf({ uri: 'file:///embedded.pdf', name: 'embedded.pdf' })
+      uploadLabPdf({ uri: 'file:///embedded.pdf', name: 'embedded.pdf' }, 'synthetic-token')
     ).resolves.toEqual(payload);
   });
 
@@ -192,7 +195,7 @@ describe('Lab upload API contracts', () => {
 
     fetch.mockResolvedValue(response(200, JSON.stringify(payload)));
 
-    const result = await uploadLabPdf({ uri: 'file:///coerce.pdf', name: 'coerce.pdf' });
+    const result = await uploadLabPdf({ uri: 'file:///coerce.pdf', name: 'coerce.pdf' }, 'synthetic-token');
 
     expect(result.size).toBe(1234);
     expect(result.measurements.tsh).toBeNull();
@@ -212,7 +215,7 @@ describe('Lab upload API contracts', () => {
     fetch.mockResolvedValue(response(200, JSON.stringify({ data: ['bad-payload'] })));
 
     await expect(
-      uploadLabPdf({ uri: 'file:///invalid-response.pdf', name: 'invalid-response.pdf' })
+      uploadLabPdf({ uri: 'file:///invalid-response.pdf', name: 'invalid-response.pdf' }, 'synthetic-token')
     ).rejects.toThrow('Invalid lab upload response from server.');
   });
 
@@ -220,7 +223,7 @@ describe('Lab upload API contracts', () => {
     fetch.mockResolvedValue(response(500, JSON.stringify({ message: ['ok', 42] })));
 
     await expect(
-      uploadLabPdf({ uri: 'file:///fallback-error.pdf', name: 'fallback-error.pdf' })
+      uploadLabPdf({ uri: 'file:///fallback-error.pdf', name: 'fallback-error.pdf' }, 'synthetic-token')
     ).rejects.toThrow('Lab PDF upload failed (500).');
   });
 
@@ -237,7 +240,7 @@ describe('Lab upload API contracts', () => {
       },
     }))));
 
-    const result = await uploadLabPdf({ uri: 'file:///invalid-measurements.pdf', name: 'invalid-measurements.pdf' });
+    const result = await uploadLabPdf({ uri: 'file:///invalid-measurements.pdf', name: 'invalid-measurements.pdf' }, 'synthetic-token');
 
     expect(result.measurements.tsh).toBeNull();
     expect(result.measurements.freeT4).toBeNull();
@@ -260,7 +263,7 @@ describe('Lab upload API contracts', () => {
       },
     }))));
 
-    const result = await uploadLabPdf({ uri: 'file:///no-range.pdf', name: 'no-range.pdf' });
+    const result = await uploadLabPdf({ uri: 'file:///no-range.pdf', name: 'no-range.pdf' }, 'synthetic-token');
 
     expect(result.measurements.tsh).toEqual({ value: 1.8, unit: 'mIU/L' });
   });
@@ -268,7 +271,7 @@ describe('Lab upload API contracts', () => {
   test('accepts null collection date values', async () => {
     fetch.mockResolvedValue(response(200, JSON.stringify(createPayload({ collectedAt: null }))));
 
-    const result = await uploadLabPdf({ uri: 'file:///null-date.pdf', name: 'null-date.pdf' });
+    const result = await uploadLabPdf({ uri: 'file:///null-date.pdf', name: 'null-date.pdf' }, 'synthetic-token');
 
     expect(result.collectedAt).toBeNull();
   });
@@ -277,7 +280,7 @@ describe('Lab upload API contracts', () => {
     fetch.mockResolvedValue(response(200, JSON.stringify(createPayload({ collectedAt: { day: 1 } }))));
 
     await expect(
-      uploadLabPdf({ uri: 'file:///bad-date.pdf', name: 'bad-date.pdf' })
+      uploadLabPdf({ uri: 'file:///bad-date.pdf', name: 'bad-date.pdf' }, 'synthetic-token')
     ).rejects.toThrow('Invalid lab upload response from server.');
   });
 
@@ -285,7 +288,7 @@ describe('Lab upload API contracts', () => {
     fetch.mockResolvedValue(response(200, JSON.stringify(createPayload({ filename: '' }))));
 
     await expect(
-      uploadLabPdf({ uri: 'file:///missing-fields.pdf', name: 'missing-fields.pdf' })
+      uploadLabPdf({ uri: 'file:///missing-fields.pdf', name: 'missing-fields.pdf' }, 'synthetic-token')
     ).rejects.toThrow('Invalid lab upload response from server.');
   });
 
@@ -293,14 +296,14 @@ describe('Lab upload API contracts', () => {
     fetch.mockResolvedValue(response(200, JSON.stringify(createPayload({ size: 'not-a-number' }))));
 
     await expect(
-      uploadLabPdf({ uri: 'file:///bad-size.pdf', name: 'bad-size.pdf' })
+      uploadLabPdf({ uri: 'file:///bad-size.pdf', name: 'bad-size.pdf' }, 'synthetic-token')
     ).rejects.toThrow('Invalid lab upload response from server.');
   });
 
   test('defaults non-record measurements collections to null values', async () => {
     fetch.mockResolvedValue(response(200, JSON.stringify(createPayload({ measurements: null }))));
 
-    const result = await uploadLabPdf({ uri: 'file:///null-measurements.pdf', name: 'null-measurements.pdf' });
+    const result = await uploadLabPdf({ uri: 'file:///null-measurements.pdf', name: 'null-measurements.pdf' }, 'synthetic-token');
 
     expect(result.measurements.tsh).toBeNull();
     expect(result.measurements.freeT4).toBeNull();
@@ -315,7 +318,7 @@ describe('Lab upload API contracts', () => {
     fetch.mockResolvedValue(response(200, 'prefix {{{not-json}}} suffix'));
 
     await expect(
-      uploadLabPdf({ uri: 'file:///malformed-embedded.pdf', name: 'malformed-embedded.pdf' })
+      uploadLabPdf({ uri: 'file:///malformed-embedded.pdf', name: 'malformed-embedded.pdf' }, 'synthetic-token')
     ).rejects.toThrow('Invalid lab upload response from server.');
   });
 
@@ -338,24 +341,24 @@ describe('Lab upload API contracts', () => {
     fetch.mockResolvedValue(response(200, JSON.stringify(nested)));
 
     await expect(
-      uploadLabPdf({ uri: 'file:///deep-wrap.pdf', name: 'deep-wrap.pdf' })
+      uploadLabPdf({ uri: 'file:///deep-wrap.pdf', name: 'deep-wrap.pdf' }, 'synthetic-token')
     ).rejects.toThrow('Invalid lab upload response from server.');
   });
 
   test('reports null and array payload shapes in diagnostics', async () => {
     fetch.mockResolvedValue(response(200, 'null'));
     await expect(
-      uploadLabPdf({ uri: 'file:///null-payload.pdf', name: 'null-payload.pdf' })
+      uploadLabPdf({ uri: 'file:///null-payload.pdf', name: 'null-payload.pdf' }, 'synthetic-token')
     ).rejects.toThrow('raw=null; unwrapped=null');
 
     fetch.mockResolvedValue(response(200, '[]'));
     await expect(
-      uploadLabPdf({ uri: 'file:///array-payload.pdf', name: 'array-payload.pdf' })
+      uploadLabPdf({ uri: 'file:///array-payload.pdf', name: 'array-payload.pdf' }, 'synthetic-token')
     ).rejects.toThrow('raw=array(len=0); unwrapped=array(len=0)');
 
     fetch.mockResolvedValue(response(200, JSON.stringify({ foo: null })));
     await expect(
-      uploadLabPdf({ uri: 'file:///object-null-field.pdf', name: 'object-null-field.pdf' })
+      uploadLabPdf({ uri: 'file:///object-null-field.pdf', name: 'object-null-field.pdf' }, 'synthetic-token')
     ).rejects.toThrow('raw=object{foo:null}; unwrapped=object{foo:null}');
   });
 
@@ -363,7 +366,7 @@ describe('Lab upload API contracts', () => {
     fetch.mockResolvedValue(response(200, ''));
 
     await expect(
-      uploadLabPdf({ uri: 'file:///empty-body.pdf', name: 'empty-body.pdf' })
+      uploadLabPdf({ uri: 'file:///empty-body.pdf', name: 'empty-body.pdf' }, 'synthetic-token')
     ).rejects.toThrow('Invalid lab upload response from server.');
   });
 });

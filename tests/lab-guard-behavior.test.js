@@ -24,8 +24,19 @@ jest.mock("../src/features/health/api/apiLabs", () => ({
   uploadLabPdf: jest.fn(),
 }));
 
+jest.mock("../src/components/ui/app-button", () => ({
+  __esModule: true,
+  default: ({ title, disabled, onPress }) =>
+    require("react").createElement(require("react-native").Text, {
+      testID: "guard-button-" + title,
+      accessibilityRole: "button",
+      accessibilityState: { disabled: Boolean(disabled) },
+      onPress,
+    }, title),
+}));
+
 const React = require("react");
-const renderer = require("react-test-renderer");
+const { render, fireEvent, act, waitFor } = require("@testing-library/react-native");
 const DocumentPicker = require("expo-document-picker");
 const { uploadLabPdf } = require("../src/features/health/api/apiLabs");
 const LabPdfUpload =
@@ -45,93 +56,49 @@ function fullDraftMeasurements() {
   };
 }
 
+
 beforeEach(() => {
   DocumentPicker.getDocumentAsync.mockReset();
   uploadLabPdf.mockReset();
 });
 
 describe("Function-level defensive guards", () => {
-  test("upload guard returns when invoked while disabled", async () => {
-    let tree;
-    renderer.act(() => {
-      tree = renderer.create(
-        React.createElement(LabPdfUpload, {
-          disabled: true,
-          onUploadSuccess: jest.fn(),
-        }),
-      );
-    });
-
-    const uploadButton = tree.root.findByProps({ title: "Upload Lab Report" });
-
-    await renderer.act(async () => {
-      await uploadButton.props.onPress();
-    });
-
+  test("upload guard returns even if the disabled callback is invoked directly", async () => {
+    const onUploadSuccess = jest.fn();
+    const view = await render(React.createElement(LabPdfUpload, {
+      disabled: true, onUploadSuccess,
+    }));
+    const button = view.getByTestId("guard-button-Upload Lab Report");
+    expect(button.props.accessibilityState.disabled).toBe(true);
+    await act(async () => { await button.props.onPress(); });
     expect(DocumentPicker.getDocumentAsync).not.toHaveBeenCalled();
     expect(uploadLabPdf).not.toHaveBeenCalled();
-
-    renderer.act(() => {
-      tree.unmount();
-    });
+    expect(onUploadSuccess).not.toHaveBeenCalled();
   });
 
-  test("modal save guard blocks second invocation while submitting", async () => {
+  test("modal save guard blocks a second callback while submitting", async () => {
     let resolveSave;
-    const onSave = jest.fn(
-      () =>
-        new Promise((resolve) => {
-          resolveSave = resolve;
-        }),
-    );
-
-    let tree;
-    renderer.act(() => {
-      tree = renderer.create(
-        React.createElement(LabReviewModal, {
-          visible: true,
-          initialDraft: {
-            pdfFileName: "guarded-modal.pdf",
-            collectedAt: "2026-12-10",
-            measurements: fullDraftMeasurements(),
-          },
-          onCancel: jest.fn(),
-          onSave,
-        }),
-      );
-    });
-
-    const verifyText = tree.root.findByProps({
-      children: "☐ I verified the extracted values",
-    });
-
-    renderer.act(() => {
-      verifyText.props.onPress();
-    });
-
-    let saveButton = tree.root.findByProps({ title: "Save report" });
-
-    renderer.act(() => {
-      saveButton.props.onPress();
-    });
-
+    let pending;
+    const onSave = jest.fn(() => new Promise(resolve => { resolveSave = resolve; }));
+    const view = await render(React.createElement(LabReviewModal, {
+      visible: true,
+      initialDraft: {
+        pdfFileName: "guarded-modal.pdf",
+        collectedAt: "2026-12-10",
+        measurements: fullDraftMeasurements(),
+      },
+      onCancel: jest.fn(),
+      onSave,
+    }));
+    await fireEvent.press(view.getByText("☐ I verified the extracted values"));
+    const button = () => view.getByTestId("guard-button-Save report");
+    expect(button().props.accessibilityState.disabled).toBe(false);
+    await act(async () => { pending = button().props.onPress(); });
+    await waitFor(() => expect(button().props.accessibilityState.disabled).toBe(true));
     expect(onSave).toHaveBeenCalledTimes(1);
-
-  saveButton = tree.root.findByProps({ title: "Save report" });
-
-    renderer.act(() => {
-      saveButton.props.onPress();
-    });
-
+    await act(async () => { await button().props.onPress(); });
     expect(onSave).toHaveBeenCalledTimes(1);
-
-    await renderer.act(async () => {
-      resolveSave();
-      await Promise.resolve();
-    });
-
-    renderer.act(() => {
-      tree.unmount();
-    });
+    await act(async () => { resolveSave(); await pending; });
+    await waitFor(() => expect(button().props.accessibilityState.disabled).toBe(false));
   });
 });

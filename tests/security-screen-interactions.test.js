@@ -1,3 +1,4 @@
+jest.mock('../src/features/health/storage/deviceHealth', () => ({deviceHealth:{erase:jest.fn(async()=>undefined)}}));
 /* global jest, test, expect, beforeEach, afterEach */
 
 // ==================================================
@@ -23,6 +24,8 @@ jest.mock('../src/i18n/LanguageContext', () => ({
     tr: value => value,
   }),
 }));
+
+jest.mock('../src/features/track/resultstorage', () => ({ ResultStorage: { clearAll: jest.fn(async () => {}) } }));
 
 jest.mock('../src/services/sessionTokens', () => ({
   sessionGeneration: jest.fn(),
@@ -2104,6 +2107,8 @@ test.each([false, true])(
 
     expect(context.clearLocalSession)
       .toHaveBeenCalledTimes(1);
+    expect(require('../src/features/track/resultstorage').ResultStorage.clearAll).toHaveBeenCalledWith(user.id);
+    expect(require('../src/features/health/storage/deviceHealth').deviceHealth.erase).toHaveBeenCalledWith(user.id);
 
     expect(Alert.alert).toHaveBeenCalledWith(
       'Account deleted',
@@ -2390,6 +2395,8 @@ test('a deletion response from a replaced account cannot clear its session', asy
 
   expect(context.clearLocalSession).not.toHaveBeenCalled();
   expect(router.replace).not.toHaveBeenCalled();
+  expect(require('../src/features/track/resultstorage').ResultStorage.clearAll).toHaveBeenCalledWith(user.id);
+  expect(require('../src/features/health/storage/deviceHealth').deviceHealth.erase).toHaveBeenCalledWith(user.id);
 });
 
 test('backgrounding account verification clears entered credentials', async () => {
@@ -4881,4 +4888,53 @@ describe('TED Batch13 security state contracts', () => {
 
     expect(sessionApi.revoke).not.toHaveBeenCalled();
   });
+});
+
+test('account deletion reports unsuccessful local assessment cleanup', async () => {
+  accountDataApi.deleteAccount.mockResolvedValue({accountDeleted:true,avatarCleanupQueued:false});
+  const storage=require('../src/features/track/resultstorage').ResultStorage;
+  storage.clearAll.mockRejectedValueOnce(new Error('local storage unavailable'));
+  const view=await dataScreen('delete');
+  await fill(view,'Current password','test-password');
+  await fill(view,'Type DELETE to confirm','DELETE');
+  await press(view,'Permanently delete account');
+  await waitFor(()=>expect(Alert.alert).toHaveBeenCalledWith('Account deleted','Your account was deleted. Local assessment cleanup could not be confirmed.'));
+  expect(storage.clearAll).toHaveBeenCalledWith(user.id);
+  expect(context.clearLocalSession).toHaveBeenCalledTimes(1);
+  expect(router.replace).toHaveBeenCalledWith('/welcome');
+});
+
+// MY_HEALTH_ROUND2_ACCOUNT
+test.each([false,true])('account deletion accurately reports protected health erase failure; credential cleanup fails=%s',async credentialFailure=>{
+  const {deviceHealth}=require('../src/features/health/storage/deviceHealth');
+  deviceHealth.erase.mockRejectedValueOnce(Error('synthetic erase failure'));
+  accountDataApi.deleteAccount.mockResolvedValue({accountDeleted:true,avatarCleanupQueued:false});
+  if(credentialFailure)context.clearLocalSession.mockRejectedValueOnce(Error('synthetic credentials failure'));
+  const view=await dataScreen('delete');
+  await fill(view,'Current password','test-password');
+  await fill(view,'Type DELETE to confirm','DELETE');
+  await press(view,'Permanently delete account');
+  const prefix=credentialFailure?'The server account was deleted, but local credential cleanup could not be confirmed.':'Your account was deleted.';
+  await waitFor(()=>expect(Alert.alert).toHaveBeenCalledWith('Account deleted',prefix+' Local My Health cleanup could not be confirmed.'));
+  expect(deviceHealth.erase).toHaveBeenCalledWith(user.id);
+  if(credentialFailure)expect(router.replace).not.toHaveBeenCalled();
+  else expect(router.replace).toHaveBeenCalledWith('/welcome');
+});
+
+// Integration-specific contract: neither local erase failure masks the other.
+test('confirmed account deletion reports both local failures even if credential cleanup also fails', async () => {
+  const {deviceHealth}=require('../src/features/health/storage/deviceHealth');
+  const {ResultStorage}=require('../src/features/track/resultstorage');
+  deviceHealth.erase.mockRejectedValueOnce(Error('synthetic health erase failure'));
+  ResultStorage.clearAll.mockRejectedValueOnce(Error('synthetic track erase failure'));
+  accountDataApi.deleteAccount.mockResolvedValue({accountDeleted:true,avatarCleanupQueued:false});
+  context.clearLocalSession.mockRejectedValueOnce(Error('synthetic credential cleanup failure'));
+  const view=await dataScreen('delete');
+  await fill(view,'Current password','test-password');
+  await fill(view,'Type DELETE to confirm','DELETE');
+  await press(view,'Permanently delete account');
+  await waitFor(()=>expect(Alert.alert).toHaveBeenCalledWith('Account deleted','The server account was deleted, but local credential cleanup could not be confirmed. Local My Health cleanup could not be confirmed. Local assessment cleanup could not be confirmed.'));
+  expect(deviceHealth.erase).toHaveBeenCalledWith(user.id);
+  expect(ResultStorage.clearAll).toHaveBeenCalledWith(user.id);
+  expect(router.replace).not.toHaveBeenCalled();
 });

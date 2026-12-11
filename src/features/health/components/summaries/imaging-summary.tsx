@@ -1,5 +1,6 @@
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
-import { View, Text, Image, StyleSheet } from "react-native";
+import { View, Image, StyleSheet } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import { theme } from "@/constants/theme";
 import type { HealthSummaryData } from "@/features/health/constants/health-summaries";
 import AppCard from "../../../../components/ui/app-card";

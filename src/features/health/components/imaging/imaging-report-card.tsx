@@ -1,5 +1,6 @@
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import AppCard from "@/components/ui/app-card";
 import AppIcon from "@/components/ui/app-icon";
 import {

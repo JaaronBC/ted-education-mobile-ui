@@ -1,4 +1,5 @@
-import { View, Text, StyleSheet } from "react-native";
+import { View, StyleSheet } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import { theme } from "@/constants/theme";
 import type { HealthSummaryData } from "@/features/health/constants/health-summaries";
 

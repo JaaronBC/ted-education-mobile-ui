@@ -1,5 +1,6 @@
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
-import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import AppButton from "@/components/ui/app-button";
 import AppCard from "@/components/ui/app-card";
 import AppIcon from "@/components/ui/app-icon";
@@ -14,6 +15,8 @@ type ImagingReportViewerProps = {
   report: ImagingReport;
   onClose: () => void;
   onEdit: () => void;
+  onDelete?: () => void;
+  busy?: boolean;
 };
 
 export default function ImagingReportViewer({
@@ -21,6 +24,8 @@ export default function ImagingReportViewer({
   report,
   onClose,
   onEdit,
+  onDelete,
+  busy = false,
 }: ImagingReportViewerProps) {
   const { tr: tr10 } = useLocale10();
 
@@ -44,7 +49,7 @@ export default function ImagingReportViewer({
                 color={theme.colors.darkBlue}
                 strokeWidth={2}
               />
-              <Text style={styles.fileName}>{report.fileName}</Text>
+              <Text style={styles.fileName}>{report.fileName || "No filename recorded"}</Text>
             </View>
             {report.notes ? (
               <Text style={styles.notesText}>{tr10("Notes:")} {report.notes}</Text>
@@ -53,9 +58,9 @@ export default function ImagingReportViewer({
 
           <AppCard style={styles.previewCard}>
             <Text style={styles.previewTitle}>
-              Simulated Imaging Report Preview
+              Imaging Record Details
             </Text>
-            <Text style={styles.previewLabel}>Sample Document</Text>
+            <Text style={styles.previewLabel}>Metadata only. Original document is not stored.</Text>
             <Text style={styles.previewBody}>Imaging Study: {report.name}</Text>
             <Text style={styles.previewBody}>{tr10("Date:")} {formatImagingDate(report.reportDate)}
             </Text>
@@ -65,7 +70,8 @@ export default function ImagingReportViewer({
 
         <View style={styles.actions}>
           <AppButton title={tr10("Close")} variant="secondary" onPress={onClose} />
-          <AppButton title="Edit Report Details" onPress={onEdit} />
+          <AppButton title="Edit Report Details" disabled={busy} onPress={onEdit} />
+          {onDelete && <AppButton title="Delete imaging record" variant="secondary" disabled={busy} onPress={onDelete}/>}
         </View>
       </View>
     </Modal>

@@ -5,9 +5,9 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import AppButton from "@/components/ui/app-button";
 import {
   getTreatmentStatusLabel,
@@ -25,6 +25,8 @@ type TreatmentDetailsModalProps = {
   onEndTreatment: (patientTreatmentId: string) => void;
   onAddNote: (patientTreatmentId: string) => void;
   onEditNote: (noteId: string) => void;
+  onDeleteNote?: (noteId: string) => void;
+  onDeleteTreatment?: (id: string) => void;
 };
 
 function formatDateForDisplay(value: string): string {
@@ -50,6 +52,8 @@ export default function TreatmentDetailsModal({
   onEndTreatment,
   onAddNote,
   onEditNote,
+  onDeleteNote,
+  onDeleteTreatment,
 }: TreatmentDetailsModalProps) {
   const { tr: tr10 } = useLocale10();
 
@@ -111,6 +115,7 @@ export default function TreatmentDetailsModal({
                       </Pressable>
                     </View>
                     <Text style={styles.noteText}>{note.notes}</Text>
+                    {onDeleteNote && <AppButton title="Delete note" variant="secondary" onPress={()=>onDeleteNote(note.id)}/>}
                   </View>
                 ))
               )}
@@ -133,6 +138,7 @@ export default function TreatmentDetailsModal({
                 onPress={() => onEndTreatment(treatment.id)}
               />
             ) : null}
+            {onDeleteTreatment && <AppButton title="Delete treatment record" variant="secondary" onPress={()=>onDeleteTreatment(treatment.id)}/>}
             <AppButton title={tr10("Close")} variant="secondary" onPress={onClose} />
           </View>
         </View>

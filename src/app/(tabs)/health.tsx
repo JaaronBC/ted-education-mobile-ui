@@ -1,39 +1,35 @@
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
-import { StyleSheet, ScrollView, Text } from "react-native";
+import { StyleSheet, ScrollView } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import ScreenContainer from "@/components/ui/screen-container";
 import SectionHeader from "@/components/ui/section-header";
 import HealthCategoryCard from "@/features/health/components/health-category-card";
-import HealthSummaryCard from "@/features/health/components/health-summary-card";
 import { healthCategories } from "@/features/health/constants/health-categories";
 import { theme } from "@/constants/theme";
 
 export default function HealthScreen() {
-  const { tr: tr10 } = useLocale10();
+  const { t: tr10 } = useLocale10();
 
   return (
     <ScreenContainer>
       <ScrollView contentContainerStyle={styles.container}>
-        <SectionHeader title={tr10("My Health")} BackButton />
+        <SectionHeader title={tr10("My Health")} />
 
         <Text style={{
           color: theme.colors.secondaryText,
           fontSize: 13,
           lineHeight: 20,
-        }}>{tr10("Development preview with sample health data. Do not enter real patient information.")} </Text>
+        }}>{tr10("Development preview. Sign in to save records on this device. No cloud sync. Do not enter real patient information.")} </Text>
 
         {healthCategories.map((category) => {
-          const summary = category.summary;
-
           return (
             <HealthCategoryCard
               key={category.id}
-              title={category.title}
-              description={category.description}
+              title={tr10(category.title)}
+              description={tr10(category.description)}
               icon={category.icon}
               route={category.route}
-            >
-              {summary ? <HealthSummaryCard data={summary} /> : null}
-            </HealthCategoryCard>
+            />
           );
         })}
       </ScrollView>

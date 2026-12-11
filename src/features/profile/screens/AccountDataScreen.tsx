@@ -1,3 +1,5 @@
+import { deviceHealth } from "@/features/health/storage/deviceHealth";
+import { ResultStorage } from '@/features/track/resultstorage';
 import { useLanguage as useLocale12 , useLanguage as useLocale10 } from '@/i18n/LanguageContext';
 import type { Href } from 'expo-router';
 import { useLayoutEffect,
@@ -436,7 +438,15 @@ function DataManagementContent({
 
       // A confirmed deletion must clear the local session,
       // even if the user left this screen.
-      if (epoch !== sessionGeneration()) return;
+      // Both stores belong to the deleted owner, not to the current session.
+      const localCleanup = Promise.all([
+        deviceHealth.erase(ownerId).then(() => true, () => false),
+        ResultStorage.clearAll(ownerId).then(() => true, () => false),
+      ]).then(([healthCleared, trackCleared]) =>
+        (healthCleared ? '' : ' Local My Health cleanup could not be confirmed.') +
+        (trackCleared ? '' : ' Local assessment cleanup could not be confirmed.'),
+      );
+      if (epoch !== sessionGeneration()) { await localCleanup; return; }
 
       if (viewCurrent()) {
         resetFields();
@@ -448,24 +458,26 @@ function DataManagementContent({
       try {
         await cleanup;
       } catch {
+        const cleanupNotice = await localCleanup;
         if (cleanupEpoch === sessionGeneration()) {
           Alert.alert(
             tr10("Account deleted"),
-            t12("The server account was deleted, but local credential cleanup could not be confirmed."),
+            t12("The server account was deleted, but local credential cleanup could not be confirmed.") + cleanupNotice,
           );
         }
 
         return;
       }
 
+      const cleanupNotice = await localCleanup;
       if (cleanupEpoch === sessionGeneration()) {
         router.replace('/welcome');
 
         Alert.alert(
           tr10("Account deleted"),
-          result.avatarCleanupQueued
+          (result.avatarCleanupQueued
             ? 'Your account was deleted. Profile photo cleanup has been scheduled.'
-            : 'Your account was deleted.',
+            : 'Your account was deleted.') + cleanupNotice,
         );
       }
     } catch (err) {
@@ -569,6 +581,7 @@ function DataManagementContent({
           >
             Exports include up to 200 retained sessions and 1000 recent security events from the last 90 days.
           </Text>
+          <Text style={{ fontSize: 14, lineHeight: 22, color: '#1F2933' }}>Local assessments and My Health records are separate from the server account export. Use Track history or My Health Medical Records to share them.</Text>
         </View>
         <Text style={styles.description}>
           Manage your personal account information.
@@ -653,6 +666,7 @@ function DataManagementContent({
           <Text style={styles.description}>{t12("Permanently delete your TED account and associated authentication records. Profile photo cleanup may continue after deletion.")}</Text>
 
           <Text style={styles.description}>{t12("This does not delete files you previously downloaded or copies retained in backups.")}</Text>
+          <Text style={styles.description}>Account deletion attempts to remove this account&apos;s Track assessments and My Health records on this device. Photos saved to your device library and local records on other devices are not removed.</Text>
 
           <Pressable
             accessibilityRole="button"

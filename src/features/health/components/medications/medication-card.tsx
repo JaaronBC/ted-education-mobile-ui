@@ -1,5 +1,6 @@
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import AppCard from "@/components/ui/app-card";
 import type { PatientMedication } from "@/features/health/constants/medications";
 import { theme } from "@/constants/theme";
@@ -9,7 +10,7 @@ type MedicationCardProps = {
   medication: PatientMedication;
   onEdit: (medicationId: string) => void;
   onManualLog: (medicationId: string) => void;
-  onToggleReminder: (medicationId: string) => void;
+  onDelete?: (medicationId: string) => void;
   onDeactivate: (medicationId: string) => void;
   onReactivate: (medicationId: string) => void;
 };
@@ -18,15 +19,12 @@ export default function MedicationCard({
   medication,
   onEdit,
   onManualLog,
-  onToggleReminder,
   onDeactivate,
   onReactivate,
+  onDelete,
 }: MedicationCardProps) {
   const { tr: tr10 } = useLocale10();
 
-  const remindersSupported =
-    medication.schedule.type === "daily" ||
-    medication.schedule.type === "weekly";
 
   return (
     <AppCard style={styles.card}>
@@ -41,15 +39,7 @@ export default function MedicationCard({
       {medication.notes ? (
         <Text style={styles.meta}>{`Notes: ${medication.notes}`}</Text>
       ) : null}
-      <Text style={styles.meta}>
-        {`Reminders: ${
-          remindersSupported
-            ? medication.remindersEnabled
-              ? "Enabled (simulated)"
-              : "Disabled"
-            : "Not available for this schedule"
-        }`}
-      </Text>
+      <Text style={styles.meta}>Automatic reminders are not available.</Text>
 
       <View style={styles.actionsRow}>
         <Pressable
@@ -66,16 +56,6 @@ export default function MedicationCard({
           style={styles.action}
         >
           <Text style={styles.actionText}>Log Dose</Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => onToggleReminder(medication.id)}
-          disabled={!remindersSupported}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !remindersSupported }}
-          style={[styles.action, !remindersSupported && styles.actionDisabled]}
-        >
-          <Text style={styles.actionText}>Toggle Reminder</Text>
         </Pressable>
 
         {medication.isActive ? (
@@ -95,6 +75,7 @@ export default function MedicationCard({
             <Text style={styles.actionText}>Reactivate</Text>
           </Pressable>
         )}
+        {onDelete && <Pressable accessibilityRole="button" style={styles.action} onPress={()=>onDelete(medication.id)}><Text style={styles.actionText}>Delete medication record</Text></Pressable>}
       </View>
     </AppCard>
   );

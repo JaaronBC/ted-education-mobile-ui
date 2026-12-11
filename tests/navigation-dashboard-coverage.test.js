@@ -1,3 +1,4 @@
+jest.mock('../src/features/health/storage/deviceHealth', () => ({deviceHealth:{load:async()=>require('../src/features/health/storage/healthRepository').emptyHealth()}}));
 /* global jest, describe, test, expect, beforeEach */
 
 jest.mock('../src/i18n/LanguageContext', () => ({
@@ -24,6 +25,7 @@ jest.mock('../src/contexts/SessionContext', () => ({
 
 jest.mock('../src/services/sessionTokens', () => ({
   sessionGeneration: jest.fn(() => 1),
+  subscribeSessionInvalidation: jest.fn(() => () => {}),
 }));
 
 jest.mock('../src/services/apiClient', () => ({
@@ -215,13 +217,13 @@ describe('Home navigation', () => {
 });
 
 describe('Health dashboard', () => {
-  test('shows sample summaries and navigates to every category', async () => {
+  test('does not display mock patient summaries and navigates to every category', async () => {
     const view = await mount(Health);
 
-    expect(view.getByText('Labs Snapshot')).toBeTruthy();
-    expect(view.getByText('Euthyroid')).toBeTruthy();
-    expect(view.getByText('CT Scan')).toBeTruthy();
-    expect(view.getByText('Medication A')).toBeTruthy();
+    expect(view.queryByText('Labs Snapshot')).toBeNull();
+    expect(view.queryByText('Euthyroid')).toBeNull();
+    expect(view.queryByText('CT Scan')).toBeNull();
+    expect(view.queryByText('Medication A')).toBeNull();
 
     for (const category of healthCategories) {
       const label =
@@ -234,24 +236,25 @@ describe('Health dashboard', () => {
     }
   });
 
-  test('health categories remain accessible to guests', async () => {
+  test('guest can navigate but protected records require sign-in', async () => {
     const view = await mount(HealthLayout);
 
     expect(
-      view.getByText('Nested health screen')
-    ).toBeTruthy();
+      view.queryByText('Nested health screen')
+    ).toBeNull();
+    expect(view.getByText('Sign in to access health records.')).toBeTruthy();
 
     for (const category of healthCategories) {
       await fireEvent.press(
         view.getByText(category.title)
       );
 
-      expect(router.push)
+      expect(router.replace)
         .toHaveBeenLastCalledWith(category.route);
     }
 
     await press(view, 'Go back');
-    expect(router.push).toHaveBeenLastCalledWith('/health');
+    expect(router.replace).toHaveBeenLastCalledWith('/(tabs)/health');
   });
 
   test('health categories remain accessible after login', async () => {
@@ -262,12 +265,11 @@ describe('Health dashboard', () => {
 
     const view = await mount(HealthLayout);
 
-    expect(view.getByText('Nested health screen'))
-      .toBeTruthy();
+    expect(await view.findByText('Nested health screen')).toBeTruthy();
 
     await fireEvent.press(view.getByText('Labs'));
 
-    expect(router.push)
+    expect(router.replace)
       .toHaveBeenLastCalledWith('/health/labs');
   });
 
@@ -482,7 +484,6 @@ describe('Basic route contracts', () => {
   test.each([
     [require('../src/app/share').default, 'share'],
     [require('../src/app/(tabs)/track').default, 'Track'],
-    [require('../src/app/health/records').default, 'records'],
   ])('basic route displays its expected content', async (
     Component,
     text
@@ -490,6 +491,64 @@ describe('Basic route contracts', () => {
     const view = await mount(Component);
 
     expect(view.getByText(text)).toBeTruthy();
+  });
+});
+
+
+describe('Medical Records route contracts', () => {
+  test('guest cannot access local health records', async () => {
+    const Records = require('../src/app/health/records').default;
+
+    require('expo-router').Slot.mockImplementation(
+      () => React.createElement(Records)
+    );
+
+    const view = await mount(HealthLayout);
+
+    expect(
+      view.getByText('Sign in to access health records.')
+    ).toBeTruthy();
+
+    expect(
+      view.queryByText('Local health records')
+    ).toBeNull();
+  });
+
+  test('authenticated records route displays account-scoped empty data and navigation', async () => {
+    const Records = require('../src/app/health/records').default;
+
+    require('expo-router').Slot.mockImplementation(
+      () => React.createElement(Records)
+    );
+
+    useSession.mockReturnValue({
+      user: { id: 'synthetic-user' },
+      loading: false,
+      getToken: async () => 'synthetic-token',
+    });
+
+    const view = await mount(HealthLayout);
+
+    expect(
+      await view.findByText('Local health records')
+    ).toBeTruthy();
+
+    expect(view.getByText('Lab reports: 0')).toBeTruthy();
+    expect(view.getByText('Imaging records: 0')).toBeTruthy();
+    expect(view.getByText('Medications: 0; dose logs: 0')).toBeTruthy();
+    expect(view.getByText('Treatments: 0; notes: 0')).toBeTruthy();
+
+    const routes = [
+      ['View lab records', '/health/labs'],
+      ['View imaging records', '/health/imaging'],
+      ['View medications', '/health/medications'],
+      ['View treatments', '/health/treatments'],
+    ];
+
+    for (const [name, route] of routes) {
+      await press(view, name);
+      expect(router.replace).toHaveBeenLastCalledWith(route);
+    }
   });
 });
 

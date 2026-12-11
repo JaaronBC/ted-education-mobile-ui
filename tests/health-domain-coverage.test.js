@@ -266,18 +266,13 @@ describe('Laboratory report review validation', () => {
     expect(input.measurements.tsh.value).toBe('');
   });
 
-  test('allows unreported measurements', () => {
+  test('rejects an entirely empty report', () => {
     const state = review.createReviewFormFromDraft(draft());
 
     const result = review.buildValidatedLabReport(state);
 
-    expect(result.ok).toBe(true);
-
-    for (const value of Object.values(
-      result.report.measurements
-    )) {
-      expect(value).toBeNull();
-    }
+    expect(result.ok).toBe(false);
+    expect(result.errors.general).toBe('Enter at least one measured result.');
   });
 
   test.each([
@@ -487,7 +482,7 @@ describe('Medical document privacy', () => {
         await expect(isolatedUploadLabPdf({
           uri: 'file:///synthetic.pdf',
           name: 'synthetic.pdf',
-        })).rejects.toThrow('API URL is not configured.');
+        }, 'synthetic-token')).rejects.toThrow('API URL is not configured.');
       } finally {
         if (previousUrl === undefined) {
           delete process.env.EXPO_PUBLIC_API_URL;

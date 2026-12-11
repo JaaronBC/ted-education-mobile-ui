@@ -1,5 +1,6 @@
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import AppCard from "@/components/ui/app-card";
 import type {
   MedicationLog,
@@ -19,6 +20,7 @@ type MedicationHistoryProps = {
   onChangeSelectedMedicationId: (value: string | "all") => void;
   filterMenuOpen: boolean;
   onToggleFilterMenu: () => void;
+  onDeleteLog?: (id: string) => void;
 };
 
 export default function MedicationHistory({
@@ -28,6 +30,7 @@ export default function MedicationHistory({
   onChangeSelectedMedicationId,
   filterMenuOpen,
   onToggleFilterMenu,
+  onDeleteLog,
 }: MedicationHistoryProps) {
   const { tr: tr10 } = useLocale10();
 
@@ -99,8 +102,8 @@ export default function MedicationHistory({
                 (item) => item.id === log.patientMedicationId,
               );
 
-              const time =
-                log.takenAt.length >= 16 ? log.takenAt.slice(11, 16) : "";
+              const parsed = new Date(log.takenAt);
+              const time = Number.isFinite(parsed.getTime()) ? `${String(parsed.getHours()).padStart(2,"0")}:${String(parsed.getMinutes()).padStart(2,"0")}` : "";
 
               return (
                 <AppCard key={log.id} style={styles.logCard}>
@@ -116,6 +119,7 @@ export default function MedicationHistory({
                   {log.notes ? (
                     <Text style={styles.logMeta}>{`Notes: ${log.notes}`}</Text>
                   ) : null}
+                  {onDeleteLog && <Pressable accessibilityRole="button" onPress={()=>onDeleteLog(log.id)}><Text>Delete dose log</Text></Pressable>}
                 </AppCard>
               );
             })}

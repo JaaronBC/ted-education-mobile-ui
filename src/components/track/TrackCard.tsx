@@ -43,8 +43,6 @@ const TrackCard = (props: TrackCardProps) => {
                       {props.name}
                     </Text>
                     <Text
-                      numberOfLines={2}
-                      adjustsFontSizeToFit
                       className="text-[16px] justify-center"
                       style={{
                         fontFamily: 'Georgia',

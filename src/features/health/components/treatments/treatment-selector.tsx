@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import type { TreatmentDefinition } from "@/features/health/constants/treatments";
 import { theme } from "@/constants/theme";
 

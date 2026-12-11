@@ -1,6 +1,6 @@
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import ImagingReportCard from "@/features/health/components/imaging/imaging-report-card";
 import ImagingReportFormModal from "@/features/health/components/imaging/imaging-report-form-modal";
 import ImagingReportViewer from "@/features/health/components/imaging/imaging-report-viewer";
@@ -13,12 +13,14 @@ import {
   type ImagingSortOrder,
 } from "@/features/health/constants/imaging-reports";
 import { theme } from "@/constants/theme";
-import { mockImagingReports } from "@/features/health/mockdata/imaging-reports";
+import { useHealthCollection, useHealthWorkspace } from "@/features/health/storage/HealthWorkspace";
+import { AppText as Text } from "@/components/ui/AppText";
 
 export default function ImagingScreen() {
-  const { tr: tr10 } = useLocale10();
+  const { t: tr10 } = useLocale10();
 
-  const [reports, setReports] = useState<ImagingReport[]>(mockImagingReports);
+  const [reports, setReports] = useHealthCollection("imaging");
+  const { busy } = useHealthWorkspace();
   const [sortOrder, setSortOrder] = useState<ImagingSortOrder>("newest");
   const [sortOpen, setSortOpen] = useState(false);
   const [viewerVisible, setViewerVisible] = useState(false);
@@ -55,18 +57,18 @@ export default function ImagingScreen() {
     setViewerVisible(false);
   }
 
-  function saveReport(report: ImagingReport) {
+  async function saveReport(report: ImagingReport) {
     if (formMode === "edit") {
-      setReports((current) =>
+      if (!await setReports((current) =>
         current.map((item) => (item.id === report.id ? report : item)),
-      );
+      )) return;
       setSelectedReportId(report.id);
       setFormVisible(false);
       setViewerVisible(true);
       return;
     }
 
-    setReports((current) => [report, ...current]);
+    if (!await setReports((current) => [report, ...current])) return;
     setSelectedReportId(report.id);
     setFormVisible(false);
   }
@@ -78,9 +80,9 @@ export default function ImagingScreen() {
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.headerBlock}>
           <Text style={styles.description}>
-            Store and review your imaging reports with key report details.
+            Record imaging metadata. Original PDF upload and viewing are not available.
           </Text>
-          <AppButton title={tr10("Upload Imaging Report")} onPress={openCreateModal} />
+          <AppButton title={tr10("Add Imaging Record")} onPress={openCreateModal} />
         </View>
         <View style={styles.listHeaderRow}>
           <Text style={styles.sectionTitle}>{tr10("Imaging Reports")}</Text>
@@ -132,7 +134,7 @@ export default function ImagingScreen() {
               Add your first imaging report to organize and review it here.
             </Text>
             <AppButton
-              title={tr10("Upload Imaging Report")}
+              title={tr10("Add Imaging Record")}
               onPress={openCreateModal}
             />
           </AppCard>
@@ -172,6 +174,8 @@ export default function ImagingScreen() {
           report={selectedReport}
           onClose={() => setViewerVisible(false)}
           onEdit={openEditFromViewer}
+          onDelete={()=>Alert.alert("Delete imaging record?","This cannot be undone.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{void setReports(current=>current.filter(r=>r.id!==selectedReport.id)).then(ok=>{if(ok)setViewerVisible(false);});}}])}
+          busy={busy}
         />
       )}
     </ScreenContainer>

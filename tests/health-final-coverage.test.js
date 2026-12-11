@@ -1,3 +1,7 @@
+jest.mock('../src/features/health/storage/HealthWorkspace', () => require('./helpers/health-test-workspace.cjs')(() => ({
+  labs: require('../src/features/health/mockdata/lab-reports').mockLabReports,
+  imaging: require('../src/features/health/mockdata/imaging-reports').mockImagingReports,
+})));
 jest.mock('../src/i18n/LanguageContext', () => ({
   useLanguage: () => ({
     language: 'en',
@@ -55,7 +59,8 @@ const {
 const originalImagingReports = imagingData.mockImagingReports;
 const originalLabReports = labsData.mockLabReports;
 function mount(Component, props = {}) {
-  return render(React.createElement(Component, props));
+  const {HealthWorkspace}=require('../src/features/health/storage/HealthWorkspace');
+  return render(React.createElement(HealthWorkspace,null,React.createElement(Component, {...props,...(Component===LabPdfUpload?{getToken:async()=> 'synthetic-token'}:{})})));
 }
 async function press(view, name) {
   await fireEvent.press(view.getByRole('button', {
@@ -89,19 +94,18 @@ describe('Imaging report workflow', () => {
     await press(view, 'Sort imaging reports');
     await fireEvent.press(view.getByText('Newest first'));
     await press(view, 'View report: MRI Orbits');
-    expect(view.getByText('Simulated Imaging Report Preview')).toBeTruthy();
+    expect(view.getByText('Imaging Record Details')).toBeTruthy();
     await press(view, 'Close');
-    expect(view.queryByText('Simulated Imaging Report Preview')).toBeNull();
+    expect(view.queryByText('Imaging Record Details')).toBeNull();
   });
-  test('creates a valid simulated imaging report', async () => {
+  test('creates an imaging metadata record without a fake document', async () => {
     const view = await mount(Imaging);
-    await press(view, 'Upload Imaging Report');
+    await press(view, 'Add Imaging Record');
     await press(view, 'Save Report');
-    expect(view.getByText('Select a simulated report document.')).toBeTruthy();
     expect(view.getByText('Report name is required.')).toBeTruthy();
     expect(view.getByText('Report date is required.')).toBeTruthy();
     expect(view.getByText('Facility or location is required.')).toBeTruthy();
-    await press(view, 'Simulate selecting a PDF report');
+    expect(view.queryByText("Simulate selecting a PDF report")).toBeNull();
     await change(view, 'Report name', 'Synthetic CT report');
     await change(view, 'Report date (YYYY-MM-DD)', '2026-02-30');
     await change(view, 'Facility / location', 'Test facility');
@@ -121,7 +125,7 @@ describe('Imaging report workflow', () => {
     await change(view, 'Report name', 'Updated MRI');
     await change(view, 'Personal notes (optional)', '');
     await press(view, 'Save Report');
-    expect(view.getByText('Simulated Imaging Report Preview')).toBeTruthy();
+    expect(view.getByText('Imaging Record Details')).toBeTruthy();
     await press(view, 'Close');
     expect(view.getByText('Updated MRI')).toBeTruthy();
   });
@@ -130,7 +134,7 @@ describe('Imaging report workflow', () => {
     const view = await mount(Imaging);
     expect(view.getByText('No imaging reports added yet.')).toBeTruthy();
     await fireEvent.press(view.getAllByRole('button', {
-      name: 'Upload Imaging Report'
+      name: 'Add Imaging Record'
     })[1]);
     await press(view, 'Cancel');
     expect(view.getByText('No imaging reports added yet.')).toBeTruthy();
@@ -149,6 +153,7 @@ describe('Imaging report workflow', () => {
     await press(view, 'Save Report');
     expect(onSave).toHaveBeenCalledWith({
       ...original,
+      fileUri: "",
       notes: undefined
     });
     await press(view, 'Cancel');
@@ -254,7 +259,7 @@ describe('Lab reports', () => {
     expect(view.getByText('Fix validation issues before saving.')).toBeTruthy();
 
     await press(view, 'Cancel');
-    expect(view.queryByText('Review extracted lab report')).toBeNull();
+    expect(view.queryByText('Review lab results')).toBeNull();
   });
 
   test('maps missing upload collection date to an empty review field', async () => {
@@ -403,7 +408,7 @@ describe('Laboratory review regression contracts', () => {
   ).labMeasurementDefinitions;
 
   test.each([
-    ['Result', 'invalid', 'Enter a valid numeric result or leave it blank.'],
+    ['Result', 'invalid', 'Enter a non-negative numeric result or leave it blank.'],
     ['Unit', '', 'Unit is required when a value is recorded.'],
     ['Reference range lower limit', 'invalid', 'Enter a valid number or leave blank.'],
     ['Reference range upper limit', 'invalid', 'Enter a valid number or leave blank.'],
@@ -525,4 +530,23 @@ describe('Laboratory review regression contracts', () => {
     expect(Number.isFinite(circles[0].props.cy))
       .toBe(true);
   });
+});
+// MY_HEALTH_ROUND2_REVIEW
+test('native close cancels review only when saving is not in progress',async()=>{
+  const ReviewModal=require('../src/features/health/components/labs/lab-review-modal').default;
+  const {act}=require('@testing-library/react-native');
+  let finish;
+  const onSave=jest.fn(()=>new Promise(resolve=>{finish=resolve;}));
+  const onCancel=jest.fn();
+  const view=await mount(ReviewModal,{visible:true,initialDraft:labsData.mockReviewDraft,onSave,onCancel});
+  await fireEvent(view.getByText('Review lab results'),'requestClose');
+  expect(onCancel).toHaveBeenCalledTimes(1);
+  await fireEvent.press(view.getByText(/I verified the extracted values/));
+  await act(async()=>{void press(view,'Save report');});
+  await waitFor(()=>expect(onSave).toHaveBeenCalledTimes(1));
+  await fireEvent(view.getByText('Review lab results'),'requestClose');
+  expect(onCancel).toHaveBeenCalledTimes(1);
+  await act(async()=>finish());
+  await fireEvent(view.getByText('Review lab results'),'requestClose');
+  expect(onCancel).toHaveBeenCalledTimes(2);
 });

@@ -1,7 +1,8 @@
 import { AccessibleInput } from '@/components/ui/AccessibleInput';
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
-import { useState } from "react";
-import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useRef, useState } from "react";
+import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import AppButton from "@/components/ui/app-button";
 import AppCard from "@/components/ui/app-card";
 import {
@@ -40,6 +41,7 @@ export default function LabReviewModal({
     measurements: {},
   });
   const [submitting, setSubmitting] = useState(false);
+  const lock = useRef(false);
 
   const hasErrors =
     Boolean(errors.collectionDate) ||
@@ -72,7 +74,7 @@ export default function LabReviewModal({
   }
 
   async function onModalSave() {
-    if (submitting) {
+    if (lock.current || !form.confirmed) {
       return;
     }
 
@@ -85,10 +87,12 @@ export default function LabReviewModal({
 
     setErrors({ measurements: {} });
 
+    lock.current = true;
     setSubmitting(true);
     try {
       await Promise.resolve(onSave(result.report));
     } finally {
+      lock.current = false;
       setSubmitting(false);
     }
   }
@@ -104,15 +108,15 @@ export default function LabReviewModal({
       visible={visible}
       animationType="slide"
       transparent
-      onRequestClose={onCancel}
+      onRequestClose={()=>{if (!lock.current) onCancel();}}
     >
       <View style={styles.backdrop}>
         <View style={styles.modalSurface}>
-          <Text style={styles.title}>Review extracted lab report</Text>
+          <Text style={styles.title}>Review lab results</Text>
 
           <ScrollView contentContainerStyle={styles.scrollContent}>
             <AppCard>
-              <Text style={styles.label}>PDF filename</Text>
+              <Text style={styles.label}>Source filename or manual entry</Text>
               <Text style={styles.value}>{form.pdfFileName}</Text>
 
               <Text style={styles.label}>Collection date (YYYY-MM-DD)</Text>
@@ -229,6 +233,7 @@ export default function LabReviewModal({
                   ? "☑ I verified the extracted values"
                   : "☐ I verified the extracted values"}
               </Text>
+              {errors.general && <Text style={styles.errorText}>{errors.general}</Text>}
               {hasErrors && (
                 <Text style={styles.errorText}>
                   Fix validation issues before saving.
@@ -239,7 +244,7 @@ export default function LabReviewModal({
           </ScrollView>
 
           <View style={styles.actions}>
-            <AppButton title={tr10("Cancel")} variant="secondary" onPress={onCancel} />
+            <AppButton title={tr10("Cancel")} variant="secondary" disabled={submitting} onPress={onCancel} />
             <AppButton
               title="Save report"
               onPress={onModalSave}

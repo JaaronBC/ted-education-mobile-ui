@@ -1,250 +1,77 @@
-/* global jest, describe, test, expect, beforeEach, afterEach */
-
-const mockRouter = { replace: jest.fn() };
-const mockTakePictureAsync = jest.fn();
-const mockCreateAsset = jest.fn();
-const mockRequestCameraPermission = jest.fn();
-const mockRequestMediaPermission = jest.fn();
-let mockAttachCameraRef = true;
-let mockCameraPermission;
-let mockMediaPermission;
-
+/* global jest, describe, test, expect, beforeEach */
 const React = require('react');
 const ReactNative = require('react-native');
-const mockCameraView = React.forwardRef((props, ref) => {
-  React.useImperativeHandle(
-    ref,
-    () => mockAttachCameraRef
-      ? { takePictureAsync: mockTakePictureAsync }
-      : null
-  );
-
-  return React.createElement(ReactNative.View, {
-    testID: 'camera-view',
-    facing: props.facing,
-    mirror: props.mirror,
-    onCameraReady: props.onCameraReady,
-  });
-});
-
-jest.mock('expo-router', () => ({
-  router: mockRouter,
-}));
-
-jest.mock('expo-camera', () => ({
-  CameraView: mockCameraView,
-  useCameraPermissions: () => mockCameraPermission,
-}));
-
-jest.mock('expo-media-library', () => ({
-  Asset: { create: mockCreateAsset },
-  usePermissions: () => [mockMediaPermission, mockRequestMediaPermission],
-}));
-
-jest.mock('../src/components/ui/app-icon', () => ({
-  __esModule: true,
-  default: () => null,
-}));
-
-const { Alert, Platform } = ReactNative;
+const { Alert } = ReactNative;
 const { act, fireEvent, render, waitFor } = require('@testing-library/react-native');
+const mockRouter = { dismissTo: jest.fn() };
+const mockCapture = jest.fn();
+const mockExport = jest.fn();
+const mockCameraRequest = jest.fn(async () => mockPermission);
+const mockMediaRequest = jest.fn(async () => ({granted: true, canAskAgain: true}));
+let mockPermission;
+const mockCamera = React.forwardRef((props, ref) => {
+  React.useImperativeHandle(ref, () => ({takePictureAsync:mockCapture}));
+  return React.createElement(ReactNative.View,{testID:'camera',facing:props.facing,onCameraReady:props.onCameraReady,onMountError:props.onMountError});
+});
+jest.mock('expo-router', () => ({useRouter:()=>mockRouter,Stack:{Screen:()=>null},useFocusEffect: cb => require('react').useEffect(cb,[cb])}));
+jest.mock('expo-camera', () => ({ CameraView:mockCamera,useCameraPermissions:()=>[mockPermission,mockCameraRequest] }));
+jest.mock('expo-media-library', () => ({Asset:{create:mockExport},usePermissions:()=>[{granted:true},mockMediaRequest]}));
+jest.mock('expo-file-system/legacy', () => ({ cacheDirectory:'file:///cache/',deleteAsync:jest.fn(async()=>{}) }));
+jest.mock('../src/components/ui/AppText', () => ({AppText:require('react-native').Text}));
+jest.mock('../src/i18n/LanguageContext', () => { const t = k => k; return {useLanguage:()=>({t})}; });
+jest.mock('../src/contexts/SessionContext', () => ({useSession:()=>({user:null,loading:false,isAuthenticated:false})}));
+jest.mock('../src/services/sessionTokens', () => ({sessionGeneration:()=>1}));
 const Photography = require('../src/app/track/photography').default;
-const originalPlatform = Platform.OS;
-
-beforeEach(() => {
-  jest.clearAllMocks();
-  Platform.OS = 'ios';
-  mockAttachCameraRef = true;
-  mockCameraPermission = [
-    { granted: true },
-    mockRequestCameraPermission,
-  ];
-  mockMediaPermission = { granted: true };
-  mockRequestCameraPermission.mockResolvedValue({ granted: true });
-  mockRequestMediaPermission.mockResolvedValue({ granted: true });
-  mockTakePictureAsync.mockResolvedValue({ uri: 'file://eye-photo.jpg' });
-  mockCreateAsset.mockResolvedValue({});
-  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-});
-
-afterEach(() => {
-  Platform.OS = originalPlatform;
-});
-
-describe('photography capture flow', () => {
-  test('handles missing and denied camera permissions', async () => {
-    mockCameraPermission = [null, mockRequestCameraPermission];
-    const loading = await render(React.createElement(Photography));
-    expect(loading.queryByText('Grant camera permission')).toBeNull();
-
-    mockCameraPermission = [
-      { granted: false },
-      mockRequestCameraPermission,
-    ];
-    const denied = await render(React.createElement(Photography));
-    expect(denied.getByText('We need your permission to use the camera.')).toBeTruthy();
-    await fireEvent.press(denied.getByText('Grant camera permission'));
-    expect(mockRequestCameraPermission).toHaveBeenCalledTimes(1);
-  });
-
-  test('shows tips and instructions, flips the camera, and guards capture until ready', async () => {
-    const view = await render(React.createElement(Photography));
+beforeEach(()=>{jest.clearAllMocks();mockPermission={granted:true};mockCapture.mockImplementation(async()=>({uri:'file:///cache/eye-'+mockCapture.mock.calls.length+'.jpg'}));mockExport.mockResolvedValue({});jest.spyOn(Alert,'alert').mockImplementation(()=>{});});
+describe('photography session',()=>{
+  test('explains before requesting permission and can exit',async()=>{
+    mockPermission={granted:false,canAskAgain:true};
+    const view=await render(React.createElement(Photography));
     expect(view.getByText('Before Taking Photos:')).toBeTruthy();
-    expect(view.getByText('Use a smartphone with good lighting.')).toBeTruthy();
-
+    expect(mockCameraRequest).not.toHaveBeenCalled();
     await fireEvent.press(view.getByText('Continue'));
-    expect(view.getByText('Photo 1 of 6')).toBeTruthy();
-    expect(view.getByLabelText('Upgaze photography guide')).toBeTruthy();
-    await fireEvent.press(view.getByText('Open Camera'));
-    expect(view.getByTestId('camera-view').props.facing).toBe('back');
-
-    await fireEvent.press(view.getByLabelText('Flip camera'));
-    expect(view.getByTestId('camera-view').props.facing).toBe('front');
-    expect(view.getByTestId('camera-view').props.mirror).toBe(true);
-    await fireEvent.press(view.getByLabelText('Flip camera'));
-    expect(view.getByTestId('camera-view').props.facing).toBe('back');
-
-    expect(
-      view.getByLabelText('Take picture').props.accessibilityState.disabled
-    ).toBe(true);
-    await fireEvent.press(view.getByLabelText('Take picture'));
-    expect(mockTakePictureAsync).not.toHaveBeenCalled();
-
-    await act(async () => view.getByTestId('camera-view').props.onCameraReady());
-    await fireEvent.press(view.getByLabelText('Take picture'));
-    await waitFor(() => expect(view.getByText('Retake')).toBeTruthy());
-    expect(view.queryByTestId('camera-view')).toBeNull();
+    await fireEvent.press(view.getByText('Grant camera permission'));
+    expect(mockCameraRequest).toHaveBeenCalledTimes(1);
+    await fireEvent.press(view.getByText('Back to Track'));
+    const buttons=Alert.alert.mock.calls.at(-1)[2];
+    await act(async()=>buttons[1].onPress());
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/(tabs)/track');
   });
-
-  test('does nothing when the camera ref is unavailable', async () => {
-    mockAttachCameraRef = false;
-    const view = await render(React.createElement(Photography));
+  test('requires camera readiness again after flipping and allows retry',async()=>{
+    const view=await render(React.createElement(Photography));
     await fireEvent.press(view.getByText('Continue'));
     await fireEvent.press(view.getByText('Open Camera'));
-    await act(async () => view.getByTestId('camera-view').props.onCameraReady());
-    await fireEvent.press(view.getByLabelText('Take picture'));
-    expect(mockTakePictureAsync).not.toHaveBeenCalled();
+    await waitFor(()=>expect(view.getByTestId('camera')).toBeTruthy());
+    await act(async()=>view.getByTestId('camera').props.onCameraReady());
+    await fireEvent.press(view.getByText('Flip camera'));
+    expect(view.getByTestId('camera').props.facing).toBe('front');
+    await fireEvent.press(view.getByText('Take picture'));
+    expect(mockCapture).not.toHaveBeenCalled();
+    await act(async()=>view.getByTestId('camera').props.onMountError());
+    expect(view.getByText('Camera could not be opened.')).toBeTruthy();
+    await fireEvent.press(view.getByText('Retry'));
+    await waitFor(()=>expect(view.getByTestId('camera')).toBeTruthy());
   });
-
-  test('reports capture failures and allows retaking a photo', async () => {
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const view = await enterCamera();
-    mockTakePictureAsync.mockRejectedValueOnce(new Error('camera failed'));
-
-    await fireEvent.press(view.getByLabelText('Take picture'));
-    await waitFor(() => {
-      expect(Alert.alert).toHaveBeenCalledWith(
-        'Could not take the picture. Please try again.'
-      );
-    });
-
-    await act(async () => view.getByTestId('camera-view').props.onCameraReady());
-    await fireEvent.press(view.getByLabelText('Take picture'));
-    await waitFor(() => expect(view.getByText('Retake')).toBeTruthy());
-    await fireEvent.press(view.getByText('Retake'));
-    expect(view.getByTestId('camera-view')).toBeTruthy();
-
-    errorSpy.mockRestore();
-  });
-
-  test('shows saving states while capture and library writes are pending', async () => {
-    const view = await enterCamera();
-    let finishCapture;
-    mockTakePictureAsync.mockReturnValueOnce(
-      new Promise((resolve) => {
-        finishCapture = resolve;
-      })
-    );
-
-    const capture = fireEvent.press(view.getByLabelText('Take picture'));
-    await waitFor(() => {
-      expect(view.getByLabelText('Saving picture')).toBeTruthy();
-    });
-    await act(async () => finishCapture({ uri: 'file://pending-photo.jpg' }));
-    await capture;
-    await waitFor(() => expect(view.getByText('Next')).toBeTruthy());
-
-    let finishSave;
-    mockCreateAsset.mockReturnValueOnce(
-      new Promise((resolve) => {
-        finishSave = resolve;
-      })
-    );
-    const save = fireEvent.press(view.getByText('Next'));
-    await waitFor(() => {
-      expect(view.getByText('Next').parent.props.accessibilityState.disabled).toBe(true);
-    });
-    await act(async () => finishSave({}));
-    await save;
-    expect(view.getByText('Photo 2 of 6')).toBeTruthy();
-  });
-
-  test('handles web, denied media permission, and media-library errors', async () => {
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const view = await captureOnePhoto();
-
-    Platform.OS = 'web';
-    await fireEvent.press(view.getByText('Next'));
-    expect(Alert.alert).toHaveBeenCalledWith(
-      'Not supported',
-      'Saving photos to the photo library is only available on iOS and Android.'
-    );
-
-    Platform.OS = 'ios';
-    mockMediaPermission = { granted: false };
-    await view.rerender(React.createElement(Photography));
-    mockRequestMediaPermission.mockResolvedValueOnce({ granted: false });
-    await fireEvent.press(view.getByText('Next'));
-    expect(mockRequestMediaPermission).toHaveBeenCalledTimes(1);
-    expect(Alert.alert).toHaveBeenCalledWith(
-      'Permission needed',
-      'Allow photo access to save pictures to your library.'
-    );
-
-    mockRequestMediaPermission.mockResolvedValueOnce({ granted: true });
-    mockCreateAsset.mockRejectedValueOnce(new Error('library unavailable'));
-    await fireEvent.press(view.getByText('Next'));
-    await waitFor(() => {
-      expect(Alert.alert).toHaveBeenCalledWith(
-        'Unable to save photo. You can try again or retake it.'
-      );
-    });
-
-    errorSpy.mockRestore();
-  });
-
-  test('saves all six photos and returns home after completion', async () => {
-    const view = await render(React.createElement(Photography));
+  test('reviews all six before export, retries remaining after a partial failure',async()=>{
+    const view=await render(React.createElement(Photography));
     await fireEvent.press(view.getByText('Continue'));
-
-    for (let step = 0; step < 6; step += 1) {
-      expect(view.getByText(`Photo ${step + 1} of 6`)).toBeTruthy();
+    for(let i=0;i<6;i++){
+      await waitFor(()=>expect(view.getByText(`Photo ${i+1} of 6`)).toBeTruthy());
       await fireEvent.press(view.getByText('Open Camera'));
-      await act(async () => view.getByTestId('camera-view').props.onCameraReady());
-      await fireEvent.press(view.getByLabelText('Take picture'));
-      await waitFor(() => expect(view.getByText('Next')).toBeTruthy());
-      await fireEvent.press(view.getByText('Next'));
+      await waitFor(()=>expect(view.getByTestId('camera')).toBeTruthy());
+      await act(async()=>view.getByTestId('camera').props.onCameraReady());
+      await fireEvent.press(view.getByText('Take picture'));
+      await waitFor(()=>expect(view.getByText('Retake')).toBeTruthy());
+      await fireEvent.press(view.getByText(i===5?'Review photos':'Next'));
     }
-
-    expect(view.getByText('Picture taking complete')).toBeTruthy();
-    await fireEvent.press(view.getByText('Home'));
-    expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)/home');
-    expect(mockCreateAsset).toHaveBeenCalledTimes(6);
+    expect(mockExport).not.toHaveBeenCalled();
+    mockExport.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('library unavailable'));
+    await fireEvent.press(view.getByText('Save photos to library'));
+    await waitFor(()=>expect(view.getByText('Save remaining photos')).toBeTruthy());
+    await fireEvent.press(view.getByText('Save remaining photos'));
+    await waitFor(()=>expect(view.getByText('Picture taking complete')).toBeTruthy());
+    expect(mockExport).toHaveBeenCalledTimes(7);
+    await fireEvent.press(view.getByText('Back to Track'));
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/(tabs)/track');
   });
 });
-
-async function enterCamera() {
-  const view = await render(React.createElement(Photography));
-  await fireEvent.press(view.getByText('Continue'));
-  await fireEvent.press(view.getByText('Open Camera'));
-  await act(async () => view.getByTestId('camera-view').props.onCameraReady());
-  return view;
-}
-
-async function captureOnePhoto() {
-  const view = await enterCamera();
-  await fireEvent.press(view.getByLabelText('Take picture'));
-  await waitFor(() => expect(view.getByText('Next')).toBeTruthy());
-  return view;
-}
-

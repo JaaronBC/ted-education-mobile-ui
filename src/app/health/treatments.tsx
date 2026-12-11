@@ -1,6 +1,6 @@
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import TreatmentCard from "@/features/health/components/treatments/treatment-card";
 import TreatmentDetailsModal from "@/features/health/components/treatments/treatment-details-modal";
 import TreatmentFormModal, {
@@ -17,10 +17,9 @@ import {
   type TreatmentNote,
 } from "@/features/health/constants/treatments";
 import { theme } from "@/constants/theme";
-import {
-  mockPatientTreatments,
-  mockTreatmentNotes,
-} from "@/features/health/mockdata/treatments";
+import { useHealthCollection, useHealthWorkspace } from "@/features/health/storage/HealthWorkspace";
+import { newHealthId } from "@/features/health/storage/healthRepository";
+import { AppText as Text } from "@/components/ui/AppText";
 
 type TreatmentsView = "current" | "history";
 type ActiveModal = "none" | "form" | "details" | "note";
@@ -31,13 +30,11 @@ function sortByDateDescending(left: string, right: string): number {
 }
 
 export default function TreatmentsScreen() {
-  const { tr: tr10 } = useLocale10();
+  const { t: tr10 } = useLocale10();
 
-  const [treatments, setTreatments] = useState<PatientTreatment[]>(
-    mockPatientTreatments,
-  );
-  const [treatmentNotes, setTreatmentNotes] =
-    useState<TreatmentNote[]>(mockTreatmentNotes);
+  const [treatments, setTreatments] = useHealthCollection("treatments");
+  const [treatmentNotes, setTreatmentNotes] = useHealthCollection("notes");
+  const { update } = useHealthWorkspace();
   const [selectedView, setSelectedView] = useState<TreatmentsView>("current");
 
   const [selectedTreatmentId, setSelectedTreatmentId] = useState<string | null>(
@@ -141,9 +138,9 @@ export default function TreatmentsScreen() {
     setActiveModal("note");
   }
 
-  function saveTreatment(submission: TreatmentFormSubmission) {
+  async function saveTreatment(submission: TreatmentFormSubmission) {
     if (formMode === "create") {
-      const nextTreatmentId = `pt-${Date.now()}`;
+      const nextTreatmentId = newHealthId("pt");
 
       const nextTreatment: PatientTreatment = {
         id: nextTreatmentId,
@@ -155,18 +152,9 @@ export default function TreatmentsScreen() {
         status: submission.status,
       };
 
-      setTreatments((current) => [nextTreatment, ...current]);
-
-      if (submission.initialNote) {
-        const nextNote: TreatmentNote = {
-          id: `tn-${Date.now()}`,
-          patientTreatmentId: nextTreatmentId,
-          date: submission.initialNote.date,
-          notes: submission.initialNote.notes,
-        };
-
-        setTreatmentNotes((current) => [nextNote, ...current]);
-      }
+      const initialNote = submission.initialNote;
+      const nextNote: TreatmentNote | null = initialNote ? {id: newHealthId("tn"), patientTreatmentId: nextTreatmentId, date: initialNote.date, notes: initialNote.notes} : null;
+      if (!await update(old => ({...old, treatments: [nextTreatment, ...old.treatments], notes: nextNote ? [nextNote, ...old.notes] : old.notes}))) return;
 
       closeAllModals();
       return;
@@ -175,7 +163,7 @@ export default function TreatmentsScreen() {
     // Edit forms are opened only from a selected treatment's detail view.
     const treatmentId = selectedTreatmentId!;
 
-    setTreatments((current) =>
+    if (!await setTreatments((current) =>
       current.map((item) => {
         if (item.id !== treatmentId) {
           return item;
@@ -195,31 +183,31 @@ export default function TreatmentsScreen() {
               : undefined,
         };
       }),
-    );
+    )) return;
 
     closeAllModals();
   }
 
-  function saveNote(value: { date: string; notes: string }) {
+  async function saveNote(value: { date: string; notes: string }) {
     // Note editors are rendered only while their treatment is selected.
     const treatmentId = selectedTreatmentId!;
 
     if (noteMode === "create") {
       const nextNote: TreatmentNote = {
-        id: `tn-${Date.now()}`,
+        id: newHealthId("tn"),
         patientTreatmentId: treatmentId,
         date: value.date,
         notes: value.notes,
       };
 
-      setTreatmentNotes((current) => [nextNote, ...current]);
+      if (!await setTreatmentNotes((current) => [nextNote, ...current])) return;
       closeAllModals();
       return;
     }
 
     const noteId = selectedNoteId!;
 
-    setTreatmentNotes((current) =>
+    if (!await setTreatmentNotes((current) =>
       current.map((note) => {
         if (note.id !== noteId) {
           return note;
@@ -231,7 +219,7 @@ export default function TreatmentsScreen() {
           notes: value.notes,
         };
       }),
-    );
+    )) return;
 
     closeAllModals();
   }
@@ -351,6 +339,8 @@ export default function TreatmentsScreen() {
           onEndTreatment={openEndTreatment}
           onAddNote={openAddNote}
           onEditNote={openEditNote}
+          onDeleteNote={id=>Alert.alert("Delete note?","This cannot be undone.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{void setTreatmentNotes(old=>old.filter(n=>n.id!==id));}}])}
+          onDeleteTreatment={id=>Alert.alert("Delete treatment record?","Associated notes will also be deleted.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{void update(old=>({...old,treatments:old.treatments.filter(t=>t.id!==id),notes:old.notes.filter(n=>n.patientTreatmentId!==id)})).then(ok=>{if(ok)closeAllModals();});}}])}
         />
       ) : null}
 
