@@ -75,7 +75,7 @@ test('lab review modal edits measurement fields and reports field errors', async
   await fireEvent.changeText(view.getByLabelText(`${measurement}, Reference range lower limit`), '5');
   await fireEvent.changeText(view.getByLabelText(`${measurement}, Reference range upper limit`), '2');
   await fireEvent.press(view.getByText(/I verified the extracted values/));
-  await fireEvent.press(view.getByRole('button', { name: 'Save mock report' }));
+  await fireEvent.press(view.getByRole('button', { name: 'Save report' }));
   expect(view.getByText('Reference low cannot be greater than reference high.')).toBeTruthy();
   expect(onSave).not.toHaveBeenCalled();
 });

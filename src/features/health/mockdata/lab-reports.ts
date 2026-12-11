@@ -1,6 +1,6 @@
 import type { LabReport } from "@/features/health/constants/lab-measurements";
 
-export const mockLabReports: LabReport[] = [
+const seedLabReports: LabReport[] = [
   {
     id: "lab-2026-11-10",
     collectedAt: "2026-11-10",
@@ -110,6 +110,22 @@ export const mockLabReports: LabReport[] = [
     },
   },
 ];
+
+const reportStore: LabReport[] = [...seedLabReports];
+
+export const mockLabReports: LabReport[] = seedLabReports;
+
+export function getLabReports(): LabReport[] {
+  return [...reportStore];
+}
+
+export function addLabReport(report: LabReport): void {
+  if (reportStore.some((current) => current.id === report.id)) {
+    return;
+  }
+
+  reportStore.push(report);
+}
 
 export const mockReviewDraft = {
   pdfFileName: "uploaded-lab-report-draft.pdf",

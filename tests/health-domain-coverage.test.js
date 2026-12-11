@@ -20,10 +20,6 @@ const treatments = require(
   '../src/features/health/constants/treatments'
 );
 
-const { uploadLabPdf } = require(
-  '../src/features/health/api/apiLabs'
-);
-
 function measurement(value, referenceRange) {
   return {
     value,
@@ -474,22 +470,30 @@ describe('Treatment status helpers', () => {
 });
 
 describe('Medical document privacy', () => {
-  test('blocks medical uploads while secure storage is unavailable',
+  test('blocks medical uploads when API URL is not configured',
     async () => {
-      const previous = global.fetch;
-      global.fetch = jest.fn();
+      const previousUrl = process.env.EXPO_PUBLIC_API_URL;
+      delete process.env.EXPO_PUBLIC_API_URL;
 
       try {
-        await expect(uploadLabPdf({
+        let isolatedUploadLabPdf;
+
+        jest.isolateModules(() => {
+          isolatedUploadLabPdf = require(
+            '../src/features/health/api/apiLabs'
+          ).uploadLabPdf;
+        });
+
+        await expect(isolatedUploadLabPdf({
           uri: 'file:///synthetic.pdf',
           name: 'synthetic.pdf',
-        })).rejects.toThrow(
-          'Medical document upload is disabled'
-        );
-
-        expect(global.fetch).not.toHaveBeenCalled();
+        })).rejects.toThrow('API URL is not configured.');
       } finally {
-        global.fetch = previous;
+        if (previousUrl === undefined) {
+          delete process.env.EXPO_PUBLIC_API_URL;
+        } else {
+          process.env.EXPO_PUBLIC_API_URL = previousUrl;
+        }
       }
     }
   );
