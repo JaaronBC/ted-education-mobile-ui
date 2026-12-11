@@ -7,7 +7,6 @@ import LearnCard from '@/features/learn/learncard';
 import { router } from 'expo-router';
 import AppIcon from '@/components/ui/app-icon';
 import { Articles } from '@/features/learn/data/Articles';
-import { ArticleText } from '@/features/learn/data/ArticleText';
 import { theme } from '@/constants/theme';
 import ScreenContainer from '@/components/ui/screen-container';
 
@@ -19,9 +18,12 @@ export default function LearnSearchScreen() {
   const ignorewords = ['this', 'of', 'it', 'the', 'and', 'an', 'your', 'can', 'is', 'in', 'or', 'a', 'as', 'at', 'for', 'to', 'by', 'be', 'are', 'you'];
   const words = submittedQuery.toLowerCase().split(/\s+/).filter((word) => Boolean(word) && !ignorewords.includes(word));
   const matching = Articles.filter((article) => {
-    const articleText = ArticleText.find((text) => text.key === article.key);
-    const searchtext = [article.name, article.description, ...article.tags, ...(articleText?.paragraphs ?? [])].join(' ').toLowerCase();
-    return words.some((word) => searchtext.includes(word));
+    const searchTerms = `${article.name} ${article.description}`
+      .toLowerCase()
+      .split(/\s+/);
+    return words.every((word) =>
+      searchTerms.some((term) => term.startsWith(word))
+    );
   });
   return (
     <ScreenContainer>
