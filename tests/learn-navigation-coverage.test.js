@@ -80,7 +80,7 @@ describe('Learn tab and cards', () => {
     expect(router.push).toHaveBeenLastCalledWith('/whatisted');
     await press(view, 'Search');
     expect(router.push).toHaveBeenLastCalledWith('/learnsearch');
-    await press(view, 'Back');
+    await press(view, 'Go back');
     expect(router.back).toHaveBeenCalledTimes(1);
   });
 });

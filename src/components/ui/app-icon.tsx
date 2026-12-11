@@ -17,8 +17,15 @@ import {
   Scan,
   ClipboardList,
   FileText,
+  Notebook,
+  Camera,
+  ClipboardCheck,
+  X,
   ChevronDown,
   ChevronUp,
+  Aperture,
+  RotateCw,
+  NotepadText
 } from "lucide-react-native";
 import type { ColorValue } from "react-native";
 export type AppIconName = keyof typeof icons;
@@ -50,8 +57,15 @@ const icons = {
   Medications: Pill,
   Treatments: ClipboardList,
   Records: FileText,
+  Close: X,
+  Test: Notebook,
+  Results: ClipboardCheck,
+  Camera: Camera,
   Dropdown: ChevronDown,
   OpenDropdown: ChevronUp,
+  Snap: Aperture,
+  Flip: RotateCw,
+  SymptomTest: NotepadText,
 };
 
 const AppIcon = (props: AppIconProps) => {

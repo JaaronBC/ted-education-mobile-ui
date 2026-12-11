@@ -481,7 +481,7 @@ describe('Basic route contracts', () => {
 
   test.each([
     [require('../src/app/share').default, 'share'],
-    [require('../src/app/(tabs)/track').default, 'track'],
+    [require('../src/app/(tabs)/track').default, 'Track'],
     [require('../src/app/health/records').default, 'records'],
   ])('basic route displays its expected content', async (
     Component,
