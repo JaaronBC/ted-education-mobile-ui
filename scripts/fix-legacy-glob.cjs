@@ -59,13 +59,14 @@ for (const name of consumers) {
     )
   );
 
-  const expected = name === 'test-exclude'
-    ? '6.0.0'
-    : '29.7.0';
+  const expectedMajor = name === 'test-exclude'
+    ? 6
+    : 30;
 
-  if (manifest.version !== expected) {
+  if (Number(manifest.version.split('.')[0]) !== expectedMajor) {
     throw Error(
-      `Review compatibility bridge for ${name}@${manifest.version}`
+      `Review compatibility bridge for ${name}@${manifest.version}; ` +
+      `expected major version ${expectedMajor}`
     );
   }
 
