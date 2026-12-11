@@ -1,226 +1,69 @@
-import { useCallback, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
-import { useFocusEffect } from "expo-router";
-import { AppText as Text } from "@/components/ui/AppText";
-import AppButton from "@/components/ui/app-button";
-import ScreenContainer from "@/components/ui/screen-container";
-import SectionHeader from "@/components/ui/section-header";
-import { theme } from "@/constants/theme";
-import { type Results, type Result, ResultStorage } from "@/features/track/resultstorage";
-
-function ResultSection({
-  title,
-  results,
-}: {
-  title: string;
-  results: Result[];
-}) {
-  return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-
-      {results.length === 0 ? (
-        <Text style={styles.emptyText}>No saved results yet.</Text>
-      ) : (
-        [...results].reverse().map((result, resultIndex) => (
-          <View
-            key={`${result.date}-${resultIndex}`}
-            style={styles.resultCard}
-          >
-            <Text style={styles.dateText}>
-              Completed {new Date(result.date).toLocaleString()}
-            </Text>
-
-            {result.score !== undefined && (
-              <Text style={styles.score}>Score: {result.score}</Text>
-            )}
-
-            {result.answers.map((answer, answerIndex) => (
-              <View
-                key={`${answer.component}-${answerIndex}`}
-                style={styles.answer}
-              >
-                <Text style={styles.component}>{answer.component}</Text>
-                <Text style={styles.answerText}>
-                  Q{answerIndex + 1}: {answer.question}
-                  {"\n"}A: {answer.answer}
-                </Text>
-              </View>
-            ))}
-          </View>
-        ))
-      )}
-    </View>
-  );
-}
-
-export default function ResultScreen() {
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, BackHandler, FlatList, Share, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useRouter } from 'expo-router';
+import AppButton from '@/components/ui/app-button';
+import { theme } from '@/constants/theme';
+import { sessionGeneration } from '@/services/sessionTokens';
+import { useLanguage } from '@/i18n/LanguageContext';
+import { AccountGate, TrackTitle, TrackText, trackPath } from '@/features/track/TrackUI';
+import { ResultAnswers } from '@/features/track/AssessmentResult';
+import { ResultStorage, type Assessments, type Result, type Results } from '@/features/track/resultstorage';
+export default function ResultScreen() { return <AccountGate>{(owner, epoch) => <History owner={owner} epoch={epoch} />}</AccountGate>; }
+function History({ owner, epoch }: { owner: string; epoch: number }) {
+  const router = useRouter();
+  const { t } = useLanguage();
+  const [type, setType] = useState<Assessments>('cas');
+  const [recentCutoff, setRecentCutoff] = useState<number | null>(null);
+  const recentOnly = recentCutoff !== null;
   const [results, setResults] = useState<Results | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isClearing, setIsClearing] = useState(false);
-
-  const handleClearAll = () => {
-    Alert.alert(
-      "Clear all results?",
-      "This will permanently remove all saved results.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Clear all",
-          style: "destructive",
-          onPress: async () => {
-            setIsClearing(true);
-            try {
-              await ResultStorage.clearAll();
-              setResults({ cas: [], symptom: [] });
-            } catch (clearError: unknown) {
-              Alert.alert(
-                "Unable to clear results",
-                clearError instanceof Error
-                  ? clearError.message
-                  : "Please try again.",
-              );
-            } finally {
-              setIsClearing(false);
-            }
-          },
-        },
-      ],
-    );
-  };
-
-  useFocusEffect(
-    useCallback(() => {
-      let isActive = true;
-      setResults(null);
-      setError(null);
-
-      ResultStorage
-        .getAll()
-        .then((savedResults) => {
-          if (isActive) setResults(savedResults);
-        })
-        .catch((loadError: unknown) => {
-          if (isActive) {
-            setError(
-              loadError instanceof Error
-                ? loadError.message
-                : "Unable to load saved results.",
-            );
-          }
-        });
-
-      return () => {
-        isActive = false;
-      };
-    }, []),
-  );
-
-  return (
-    <View style={styles.screen}>
-      <ScreenContainer>
-        <ScrollView contentContainerStyle={styles.container}>
-          <SectionHeader title="Results" BackButton />
-          <View style={styles.content}>
-            {error ? (
-              <Text style={styles.error}>{error}</Text>
-            ) : results === null ? (
-              <View style={styles.stateContainer}>
-                <ActivityIndicator
-                  accessibilityLabel="Loading results"
-                  color={theme.colors.primaryBlue}
-                />
-                <Text style={styles.dateText}>Loading results...</Text>
-              </View>
-            ) : (
-              <>
-                {(results.cas.length > 0 || results.symptom.length > 0) && (
-                  <AppButton
-                    title={isClearing ? "Clearing..." : "Clear All Results"}
-                    variant="secondary"
-                    disabled={isClearing}
-                    onPress={handleClearAll}
-                  />
-                )}
-                <ResultSection title="CAS Assessment" results={results.cas} />
-                <ResultSection
-                  title="Symptom Assessment"
-                  results={results.symptom}
-                />
-              </>
-            )}
-          </View>
-        </ScrollView>
-      </ScreenContainer>
-    </View>
-  );
+  const [failedAttempt, setFailedAttempt] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const error = failedAttempt === retry;
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const lock = useRef(false);
+  const active = useRef(false);
+  const current = useCallback(() => active.current && sessionGeneration() === epoch, [epoch]);
+  useFocusEffect(useCallback(() => {
+    let valid = true; active.current = true;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { router.dismissTo(trackPath); return true; });
+    setResults(null); setFailedAttempt(null); setExpanded(null);
+    void ResultStorage.getAll(owner).then(r => { if (valid && current()) setResults(r); }).catch(() => { if (valid && current()) setFailedAttempt(retry); });
+    return () => { valid = false; active.current = false; sub.remove(); };
+  }, [owner, retry, current, router]));
+  function confirmRemove(id?: string) {
+    const target = type;
+    Alert.alert(t(id ? 'Delete this result?' : 'Delete results of this type?'), t('This cannot be undone.'), [{ text: t('Cancel'), style: 'cancel' }, { text: t('Delete'), style: 'destructive', onPress: () => { void remove(target, id); } }]);
+  }
+  async function remove(target: Assessments, id?: string) {
+    if (!current() || lock.current) return;
+    lock.current = true; setBusy(true);
+    try { await ResultStorage.remove(owner, target, id); const r = await ResultStorage.getAll(owner); if (current()) { setResults(r); setExpanded(null); } }
+    catch (error) { if (current()) { Alert.alert(t('Unable to delete results'), error instanceof Error ? t(error.message) : t('Please try again.')); setRetry(n => n + 1); } }
+    finally { lock.current = false; if (current()) setBusy(false); }
+  }
+  function share(result: Result) {
+    Alert.alert(t('Share health information?'), t('Only share with someone you trust. Other apps may keep a copy.'), [{ text: t('Cancel'), style: 'cancel' }, { text: t('Share'), onPress: () => {
+      if (!current()) return;
+      const message = [result.type === 'cas' ? 'TED CAS self-report' : 'TED symptom self-report', new Date(result.date).toLocaleString(), ...(result.score === undefined ? [] : [`Self-reported score: ${result.score}/${result.answers.length}`]), 'Not a diagnosis.', ...result.answers.map(a => `${a.component}: ${a.answer}`)].join('\n');
+      void Share.share({ message }).catch(() => { if (current()) Alert.alert(t('Unable to share result')); });
+    } }]);
+  }
+  const records = [...(results?.[type] ?? [])].filter(r => recentCutoff === null || Date.parse(r.date) >= recentCutoff).sort((a,b) => Date.parse(b.date) - Date.parse(a.date));
+  const trend = records.slice(0, 5);
+  function resetDamaged() {
+    Alert.alert(t('Delete all local assessments and drafts?'), t('This cannot be undone.'), [{text:t('Cancel'), style:'cancel'}, {text:t('Delete'), style:'destructive', onPress:()=> {
+      if (!current() || lock.current) return;
+      lock.current = true; setBusy(true);
+      void ResultStorage.clearAll(owner).then(() => { if(current()) setRetry(n=>n+1); }).catch(() => { if(current()) Alert.alert(t('Unable to delete results')); }).finally(() => { lock.current=false; if(current()) setBusy(false); });
+    }}]);
+  }
+  return <SafeAreaView style={styles.page} edges={['top','bottom']}>
+    <FlatList data={records} keyExtractor={r => r.id} contentContainerStyle={styles.content}
+      ListHeaderComponent={<View style={styles.header}><TrackTitle>Assessment History</TrackTitle><AppButton title="Back to Track" variant="secondary" onPress={() => router.dismissTo(trackPath)} /><TrackText>Only records saved by this account on this device are shown. Older unassigned records are not displayed.</TrackText><View style={styles.header}><AppButton title="CAS Assessment" variant={type === 'cas' ? 'primary' : 'secondary'} onPress={() => { setType('cas'); setExpanded(null); }} disabled={busy}/><AppButton title="Symptom Assessment" variant={type === 'symptom' ? 'primary' : 'secondary'} onPress={() => { setType('symptom'); setExpanded(null); }} disabled={busy}/></View><AppButton title={recentOnly ? 'Show all dates' : 'Show last 30 days'} variant="secondary" disabled={busy} onPress={() => {setRecentCutoff(recentOnly ? null : Date.now() - 30 * 86400000); setExpanded(null);}} />{type === 'cas' && trend.length > 1 && <View style={styles.card}><TrackTitle>Recent self-reported scores</TrackTitle>{trend.map(r=><TrackText key={r.id}>{`${new Date(r.date).toLocaleDateString()}: ${r.score}/${r.answers.length}`}</TrackText>)}</View>}{(results?.[type].length ?? 0) > 0 && <AppButton title="Delete results of this type" variant="secondary" disabled={busy} onPress={() => confirmRemove()} />}</View>}
+      ListEmptyComponent={error ? <View style={styles.header}><TrackText>Unable to load saved results.</TrackText><AppButton title="Retry" onPress={() => setRetry(n => n+1)} /><AppButton title="Delete all local assessments and drafts" variant="secondary" disabled={busy} onPress={resetDamaged} /></View> : results === null ? <ActivityIndicator accessibilityLabel="Loading results" /> : <TrackText>No saved results yet.</TrackText>}
+      renderItem={({ item }) => <View style={styles.card}><TrackText>{new Date(item.date).toLocaleString()}</TrackText>{item.score !== undefined && <TrackText>{`Self-reported score: ${item.score}/${item.answers.length}`}</TrackText>}<AppButton title={expanded === item.id ? 'Hide answers' : 'View answers'} variant="secondary" onPress={() => setExpanded(expanded === item.id ? null : item.id)} />{expanded === item.id && <><ResultAnswers result={item}/><AppButton title="Share result" onPress={() => share(item)} disabled={busy}/><AppButton title="Delete this result" variant="secondary" onPress={() => confirmRemove(item.id)} disabled={busy}/></>}</View>}/>
+  </SafeAreaView>;
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  container: {
-    flexGrow: 1,
-    paddingBottom: theme.spacing.md,
-    gap: theme.spacing.sm,
-  },
-  content: {
-    gap: theme.spacing.lg,
-  },
-  section: {
-    padding: theme.spacing.md,
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
-    gap: theme.spacing.sm,
-  },
-  sectionTitle: {
-    ...theme.typography.heading,
-  },
-  resultCard: {
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-    paddingTop: theme.spacing.sm,
-    gap: theme.spacing.xs,
-  },
-  dateText: {
-    ...theme.typography.caption,
-  },
-  emptyText: {
-    ...theme.typography.body,
-    color: theme.colors.secondaryText,
-  },
-  score: {
-    ...theme.typography.subheading,
-    fontWeight: "600",
-    color: theme.colors.darkBlue,
-  },
-  answer: {
-    paddingVertical: theme.spacing.xs,
-  },
-  component: {
-    ...theme.typography.subheading,
-    fontWeight: "600",
-    color: theme.colors.darkBlue,
-  },
-  answerText: {
-    ...theme.typography.body,
-  },
-  error: {
-    ...theme.typography.body,
-    color: theme.colors.error,
-  },
-  stateContainer: {
-    alignItems: "center",
-    paddingVertical: theme.spacing.xl,
-    gap: theme.spacing.sm,
-  },
-});
+const styles = StyleSheet.create({ page: { flex: 1, backgroundColor: theme.colors.background }, content: { padding: 20, gap: 14, paddingBottom: 32 }, header: { gap: 12 }, card: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 12, padding: 12, gap: 12 } });

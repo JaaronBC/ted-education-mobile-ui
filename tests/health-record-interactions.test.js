@@ -1,3 +1,9 @@
+jest.mock('../src/features/health/storage/HealthWorkspace', () => require('./helpers/health-test-workspace.cjs')(() => ({
+  medications: require('../src/features/health/mockdata/medications').mockPatientMedications,
+  logs: require('../src/features/health/mockdata/medications').mockMedicationLogs,
+  treatments: require('../src/features/health/mockdata/treatments').mockPatientTreatments,
+  notes: require('../src/features/health/mockdata/treatments').mockTreatmentNotes,
+})));
 /* global jest, test, expect, beforeEach */
 
 // ==================================================
@@ -225,7 +231,7 @@ beforeEach(() => {
 
 async function mount(Component, props = {}) {
   return await render(
-    React.createElement(Component, props)
+    React.createElement(require("../src/features/health/storage/HealthWorkspace").HealthWorkspace,null,React.createElement(Component, props))
   );
 }
 
@@ -495,7 +501,7 @@ test('custom daily medication produces a normalized record',
         },
         startDate: start,
         notes: 'Test note',
-        remindersEnabled: true,
+        remindersEnabled: false,
         isActive: true,
       })
     );
@@ -699,10 +705,10 @@ test('as-needed medications do not enable scheduled reminders',
 
     await select(view, 'Once daily', 'As needed');
 
-    expect(view.getByRole('switch')).toBeDisabled();
+    expect(view.queryByRole('switch')).toBeNull();
 
     await expectText(
-      view, 'Disabled for this schedule'
+      view, 'Automatic reminders are not available in this build.'
     );
 
     await press(view, 'Save Medication');
@@ -753,16 +759,14 @@ test('custom medication schedule requires instructions',
   }
 );
 
-test('medication reminder preference can be disabled',
+test('medication form does not advertise unsupported notifications',
   async () => {
     const { view, onSave } = await medForm();
 
     await fillMedication(view);
 
-    await fireEvent.press(view.getByRole('switch'));
-
-    expect(view.getByRole('switch')
-      .props.accessibilityState.checked).toBe(false);
+    expect(view.queryByRole('switch')).toBeNull();
+    await expectText(view, 'Automatic reminders are not available in this build.');
 
     await press(view, 'Save Medication');
 
@@ -1057,13 +1061,12 @@ test('active medication card dispatches the correct record ID',
     await expectText(view, 'Notes: Synthetic note');
 
     await expectText(
-      view, 'Reminders: Enabled (simulated)'
+      view, 'Automatic reminders are not available.'
     );
 
     for (const [label, fn] of [
       ['Edit', actions.onEdit],
       ['Log Dose', actions.onManualLog],
-      ['Toggle Reminder', actions.onToggleReminder],
       ['Deactivate', actions.onDeactivate],
     ]) {
       await press(view, label);
@@ -1086,7 +1089,7 @@ test('inactive medication can be reactivated',
       ...actions,
     });
 
-    await expectText(view, 'Reminders: Disabled');
+    await expectText(view, 'Automatic reminders are not available.');
 
     await press(view, 'Reactivate');
 
@@ -1109,14 +1112,10 @@ test.each([
 
     await expectText(
       view,
-      'Reminders: Not available for this schedule'
+      'Automatic reminders are not available.'
     );
 
-    expect(view.getByRole('button', {
-      name: 'Toggle Reminder',
-    })).toBeDisabled();
-
-    await press(view, 'Toggle Reminder');
+    expect(view.queryByRole('button', {name:'Toggle Reminder'})).toBeNull();
 
     expect(actions.onToggleReminder)
       .not.toHaveBeenCalled();
@@ -1385,7 +1384,7 @@ test('deactivation and reactivation update active medication count',
   }
 );
 
-test('medication screen toggles supported reminders',
+test('medication screen makes missing automatic reminders explicit',
   async () => {
     mockPatientMedications.push(medication());
 
@@ -1394,18 +1393,10 @@ test('medication screen toggles supported reminders',
     await press(view, 'My Medications');
 
     await expectText(
-      view, 'Reminders: Enabled (simulated)'
+      view, 'Automatic reminders are not available.'
     );
 
-    await press(view, 'Toggle Reminder');
-
-    await expectText(view, 'Reminders: Disabled');
-
-    await press(view, 'Toggle Reminder');
-
-    await expectText(
-      view, 'Reminders: Enabled (simulated)'
-    );
+    expect(view.queryByRole('button',{name:'Toggle Reminder'})).toBeNull();
   }
 );
 
@@ -2491,7 +2482,7 @@ describe('TED Batch09 health boundaries', () => {
     )).toBeNull();
   });
 
-  test('changing one reminder preserves unrelated medication reminders', async () => {
+  test('all medication cards accurately describe unavailable notifications', async () => {
     mockPatientMedications.push(
       medication({
         name: 'First reminder medication',
@@ -2507,22 +2498,10 @@ describe('TED Batch09 health boundaries', () => {
     await press(view, 'My Medications');
 
     expect(view.getAllByText(
-      'Reminders: Enabled (simulated)'
+      'Automatic reminders are not available.'
     )).toHaveLength(2);
 
-    await fireEvent.press(
-      view.getAllByRole('button', {
-        name: 'Toggle Reminder',
-      })[0]
-    );
-
-    expect(view.getAllByText(
-      'Reminders: Enabled (simulated)'
-    )).toHaveLength(1);
-
-    expect(view.getAllByText(
-      'Reminders: Disabled'
-    )).toHaveLength(1);
+    expect(view.queryAllByRole('button',{name:'Toggle Reminder'})).toHaveLength(0);
   });
 
   test('deactivating one medication leaves other records active', async () => {
@@ -2984,7 +2963,7 @@ describe('TED Batch11 health callback contracts', () => {
     }
   });
 
-  test('weekly medication reminder can be toggled independently', async () => {
+  test('weekly medication does not claim to send automatic reminders', async () => {
     mockPatientMedications.push(
       medication({
         schedule: {
@@ -3000,18 +2979,10 @@ describe('TED Batch11 health callback contracts', () => {
     await press(view, 'My Medications');
 
     await expectText(
-      view, 'Reminders: Enabled (simulated)'
+      view, 'Automatic reminders are not available.'
     );
 
-    await press(view, 'Toggle Reminder');
-
-    await expectText(view, 'Reminders: Disabled');
-
-    await press(view, 'Toggle Reminder');
-
-    await expectText(
-      view, 'Reminders: Enabled (simulated)'
-    );
+    expect(view.queryByRole('button',{name:'Toggle Reminder'})).toBeNull();
   });
 
   test.each([
@@ -3040,11 +3011,8 @@ describe('TED Batch11 health callback contracts', () => {
         expect(props.medication.remindersEnabled)
           .toBe(false);
 
-        await act(async () => {
-          props.onToggleReminder(
-            props.medication.id
-          );
-        });
+        expect(props.onToggleReminder).toBeUndefined();
+        expect(view.queryByRole('button',{name:'Toggle Reminder'})).toBeNull();
 
         expect(card.latest().medication.remindersEnabled)
           .toBe(false);
@@ -3373,9 +3341,6 @@ test.each([
 
 test('TED Batch13 obsolete reminder event cannot enable an unsupported schedule', async () => {
 
-  const { act } = require('@testing-library/react-native');
-  const controls = require('./helpers/capture-pressable.cjs')();
-
   const { view, onSave } = await medForm({
     mode: 'edit',
     initialMedication: medication({
@@ -3384,11 +3349,7 @@ test('TED Batch13 obsolete reminder event cannot enable an unsupported schedule'
     }),
   });
 
-  expect(view.getByRole('switch')).toBeDisabled();
-
-  await act(async () => {
-    controls.get('Disabled for this schedule').onPress();
-  });
+  expect(view.queryByRole('switch')).toBeNull();
 
   await press(view, 'Save Medication');
 

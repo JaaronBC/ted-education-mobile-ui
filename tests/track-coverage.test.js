@@ -4,8 +4,12 @@ const mockRouter = {
   push: jest.fn(),
   replace: jest.fn(),
   back: jest.fn(),
+  dismissTo: jest.fn(),
 };
-const mockUseFocusEffect = jest.fn();
+let mockOwner = "owner-a";
+let mockEpoch = 1;
+const mockSecureValues = new Map();
+const mockSet = jest.fn(async (k,v) => { mockSecureValues.set(k,v); });
 const mockTabScreens = [];
 let mockSearchParams = {};
 
@@ -23,24 +27,23 @@ jest.mock('expo-router', () => {
     Stack: { Screen },
     Tabs,
     router: mockRouter,
-    useFocusEffect: mockUseFocusEffect,
+    useFocusEffect: (callback) => require('react').useEffect(callback, [callback]),
     useLocalSearchParams: () => mockSearchParams,
     useRouter: () => mockRouter,
   };
 });
 
-jest.mock('../src/i18n/LanguageContext', () => ({
-  useLanguage: () => ({ t: (key) => key }),
-}));
+jest.mock('../src/i18n/LanguageContext', () => { const t = key => key; return { useLanguage: () => ({ t }) }; });
 
-jest.mock('@react-native-async-storage/async-storage', () => ({
-  __esModule: true,
-  default: {
-    getItem: jest.fn(),
-    setItem: jest.fn(),
-    removeItem: jest.fn(),
-  },
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device',
+  isAvailableAsync: jest.fn(async () => true),
+  getItemAsync: jest.fn(async k => mockSecureValues.get(k) ?? null),
+  setItemAsync: (...args) => mockSet(...args),
+  deleteItemAsync: jest.fn(async k => { mockSecureValues.delete(k); }),
 }));
+jest.mock('../src/contexts/SessionContext', () => ({ useSession: () => ({ user: mockOwner ? { id: mockOwner } : null, loading: false, isAuthenticated: Boolean(mockOwner) }) }));
+jest.mock('../src/services/sessionTokens', () => ({ sessionGeneration: () => mockEpoch }));
 
 jest.mock('../src/components/ui/section-header', () => ({
   __esModule: true,
@@ -67,9 +70,8 @@ jest.mock('../src/features/profile/screens/SecurityScreen', () => ({
 }));
 
 const React = require('react');
-const { Alert, Pressable } = require('react-native');
+const { Alert } = require('react-native');
 const { act, fireEvent, render, waitFor } = require('@testing-library/react-native');
-const storage = require('@react-native-async-storage/async-storage').default;
 const { ResultStorage } = require('../src/features/track/resultstorage');
 
 const CasLanding = require('../src/app/track/assessment/casland').default;
@@ -95,406 +97,150 @@ const SecurityScreen =
   require('../src/features/profile/screens/SecurityScreen').default;
 const { router } = require('expo-router');
 
-const validCas = {
-  type: 'cas',
-  score: 2,
-  answers: [
-    { component: 'Pain', question: 'Pain?', answer: 'Yes', points: 1 },
-  ],
-  date: '2026-12-01T12:00:00.000Z',
-};
-
-const validSymptom = {
-  type: 'symptom',
-  answers: [
-    { component: 'Dry eyes', question: 'Severity?', answer: 'Mild' },
-  ],
-  date: '2026-12-02T12:00:00.000Z',
-};
-
-const validResults = {
-  cas: [validCas],
-  symptom: [validSymptom],
-};
+const { makeResult, validDraft } = require('../src/features/track/assessmentModel');
+const DisclaimerCard = require('../src/components/track/DisclaimerCard').default;
+const question = { component: 'Pain', question: 'Pain?', options: ['Yes', 'No'], value: 'Yes' };
+const result = (id, answer = 'Yes') => makeResult('cas', [question], [answer], id, '2026-12-01T12:00:00.000Z');
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockSecureValues.clear(); mockOwner = 'owner-a'; mockEpoch = 1; mockSearchParams = {};
+  mockSet.mockImplementation(async (k,v) => { mockSecureValues.set(k,v); });
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  storage.getItem.mockResolvedValue(null);
-  storage.setItem.mockResolvedValue(undefined);
-  storage.removeItem.mockResolvedValue(undefined);
-  mockSearchParams = {};
 });
 
-describe('assessment result storage', () => {
-  test('returns empty lists when storage has no saved results', async () => {
-    await expect(ResultStorage.getAll()).resolves.toEqual({
-      cas: [],
-      symptom: [],
-    });
+describe('protected assessment storage', () => {
+  test('isolates accounts and serializes simultaneous writes', async () => {
+    await Promise.all([ResultStorage.save('owner-a', result('1')), ResultStorage.save('owner-a', result('2', 'No')), ResultStorage.save('owner-b', result('3'))]);
+    expect((await ResultStorage.getAll('owner-a')).cas.map(r => r.id)).toEqual(['1','2']);
+    expect((await ResultStorage.getAll('owner-b')).cas.map(r => r.id)).toEqual(['3']);
+    expect(await ResultStorage.get('owner-b','cas','1')).toBeNull();
+    await ResultStorage.remove('owner-a','cas','1');
+    expect((await ResultStorage.getAll('owner-a')).cas.map(r => r.id)).toEqual(['2']);
+    await ResultStorage.clearAll('owner-a');
+    expect(await ResultStorage.getAll('owner-a')).toEqual({ cas: [], symptom: [] });
+    expect((await ResultStorage.getAll('owner-b')).cas).toHaveLength(1);
   });
-
-  test('reads saved results for both assessment types', async () => {
-    storage.getItem.mockResolvedValue(JSON.stringify(validResults));
-
-    await expect(ResultStorage.getAll()).resolves.toEqual(validResults);
+  test('saves drafts, commits results and removes draft atomically, deduplicates submission', async () => {
+    const draft = { version: 1, choices: ['Yes'], index: 0, reviewing: true };
+    await ResultStorage.saveDraft('owner-a','cas',draft);
+    expect(await ResultStorage.getDraft('owner-a','cas')).toEqual(draft);
+    await ResultStorage.save('owner-a',result('1'));
+    await ResultStorage.save('owner-a',result('1'));
+    expect(await ResultStorage.getDraft('owner-a','cas')).toBeNull();
+    expect((await ResultStorage.getAll('owner-a')).cas).toHaveLength(1);
   });
-
-  test('rejects malformed JSON and invalid top-level values', async () => {
-    storage.getItem.mockResolvedValue('{');
-    await expect(ResultStorage.getAll()).rejects.toThrow(
-      'Saved assessment results could not be read.'
-    );
-
-    for (const value of [
-      null,
-      {},
-      { cas: [validSymptom], symptom: [] },
-      { cas: [], symptom: null },
-    ]) {
-      storage.getItem.mockResolvedValue(JSON.stringify(value));
-      await expect(ResultStorage.getAll()).rejects.toThrow(
-        'Saved assessment results have an invalid format.'
-      );
-    }
+  test('interrupted write keeps last committed data', async () => {
+    await ResultStorage.save('owner-a',result('1'));
+    mockSet.mockRejectedValueOnce(new Error('disk full'));
+    await expect(ResultStorage.save('owner-a',result('2'))).rejects.toThrow('disk full');
+    expect((await ResultStorage.getAll('owner-a')).cas.map(r => r.id)).toEqual(['1']);
+    await ResultStorage.save('owner-a',result('2'));
+    expect((await ResultStorage.getAll('owner-a')).cas).toHaveLength(2);
   });
-
-  test.each([
-    ['wrong date type', { ...validCas, date: 42 }],
-    ['invalid date', { ...validCas, date: 'not a date' }],
-    ['wrong answer type', { ...validCas, answers: {} }],
-    ['answer is not an object', { ...validCas, answers: [null] }],
-    ['component is not text', {
-      ...validCas,
-      answers: [{ ...validCas.answers[0], component: 1 }],
-    }],
-    ['question is not text', {
-      ...validCas,
-      answers: [{ ...validCas.answers[0], question: 1 }],
-    }],
-    ['answer is not text', {
-      ...validCas,
-      answers: [{ ...validCas.answers[0], answer: 1 }],
-    }],
-    ['points are not finite', {
-      ...validCas,
-      answers: [{ ...validCas.answers[0], points: null }],
-    }],
-    ['score is not finite', { ...validCas, score: null }],
-  ])('rejects stored results with %s', async (_label, result) => {
-    storage.getItem.mockResolvedValue(JSON.stringify({
-      cas: [result],
-      symptom: [],
-    }));
-
-    await expect(ResultStorage.getAll()).rejects.toThrow(
-      'Saved assessment results have an invalid format.'
-    );
-  });
-
-  test('saves both assessment types and clears stored results', async () => {
-    await ResultStorage.save(validCas);
-    expect(storage.setItem).toHaveBeenLastCalledWith(
-      'assessment_results',
-      JSON.stringify({ cas: [validCas], symptom: [] })
-    );
-
-    storage.getItem.mockResolvedValue(JSON.stringify({ cas: [], symptom: [] }));
-    await ResultStorage.save(validSymptom);
-    expect(storage.setItem).toHaveBeenLastCalledWith(
-      'assessment_results',
-      JSON.stringify({ cas: [], symptom: [validSymptom] })
-    );
-
-    await ResultStorage.clearAll();
-    expect(storage.removeItem).toHaveBeenCalledWith('assessment_results');
-  });
-
-  test.each([
-    ['invalid date', { ...validCas, date: 'invalid' }],
-    ['invalid answer', {
-      ...validCas,
-      answers: [{ ...validCas.answers[0], points: Number.POSITIVE_INFINITY }],
-    }],
-    ['invalid score', { ...validCas, score: Number.NaN }],
-  ])('does not save a result with %s', async (_label, result) => {
-    await expect(ResultStorage.save(result)).rejects.toThrow(
-      'Assessment result is invalid.'
-    );
-    expect(storage.setItem).not.toHaveBeenCalled();
+  test('rejects invalid score, validates drafts and recalculates changed answers', async () => {
+    expect(result('x','No').score).toBe(0);
+    expect(result('x','Yes').score).toBe(1);
+    expect(validDraft({ version: 1, choices: ['Maybe'], index: 0, reviewing: false }, [question])).toBe(false);
+    expect(() => makeResult('cas',[question],[null],'1','2026-12-01')).toThrow();
+    await expect(ResultStorage.save('owner-a',{...result('x'),score: 9})).rejects.toThrow('Assessment result is invalid.');
   });
 });
 
-describe('assessment routes and flows', () => {
-  test('renders assessment landing pages and their links', async () => {
+describe('assessment navigation', () => {
+  test('disclaimer uses a supported role', async () => {
+    const view = await render(React.createElement(DisclaimerCard,{name:'Disclaimer',description:'Not a diagnosis',accessibilityLabel:'Disclaimer'}));
+    expect(view.getByLabelText('Disclaimer').props.accessibilityRole).toBe('none');
+  });
+  test('requires sign-in and renders the two landing screens', async () => {
+    mockOwner = null;
+    const guest = await render(React.createElement(CasLanding));
+    expect(guest.getByText('Sign in to track your health')).toBeTruthy();
+    await guest.unmount(); mockOwner = 'owner-a';
     const cas = await render(React.createElement(CasLanding));
-    expect(cas.getByText('TED CAS Assessment')).toBeTruthy();
-    expect(cas.getByText('Begin Assessment')).toBeTruthy();
-
+    await fireEvent.press(cas.getByText('Begin or resume assessment'));
+    expect(router.push).toHaveBeenCalledWith('/track/assessment/castest');
+    await cas.unmount();
     const symptom = await render(React.createElement(SymptomLanding));
     expect(symptom.getByText('Symptom Assessment')).toBeTruthy();
   });
-
-  test('renders result screens and routes home', async () => {
-    const answers = [{
-      component: 'Pain',
-      question: 'Pain?',
-      answer: 'Yes',
-      points: 1,
-    }];
-    mockSearchParams = { score: '1', answers: JSON.stringify(answers) };
-    const cas = await render(React.createElement(CasResults));
-    expect(cas.getByText('Assessment Completed')).toBeTruthy();
-    expect(cas.getByText('Your Score:')).toBeTruthy();
-    expect(cas.getByText('+1')).toBeTruthy();
-    await fireEvent.press(cas.getByText('Home'));
-    expect(router.replace).toHaveBeenCalledWith('/(tabs)/home');
-
-    mockSearchParams = {
-      answers: JSON.stringify([{ ...answers[0], points: undefined }]),
-    };
+  test('allows previous, edits, review, submission and routes by ID only', async () => {
+    const view = await render(React.createElement(CasQuiz));
+    await waitFor(() => expect(view.getByText('Question 1/10')).toBeTruthy());
+    await choose(view,'Yes','Next','Question 2/10');
+    await fireEvent.press(view.getByText('Previous'));
+    await waitFor(() => expect(view.getByText('Question 1/10')).toBeTruthy());
+    await choose(view,'No','Next','Question 2/10');
+    for(let i=1;i<10;i++) await choose(view,'Yes',i===9?'Review answers':'Next', i===9?'Submit':`Question ${i+2}/10`);
+    await fireEvent.press(view.getByText('Submit'));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith({pathname:'/track/assessment/casresult',params:{id:expect.any(String)}}));
+    const saved = (await ResultStorage.getAll('owner-a')).cas[0];
+    expect(saved.score).toBe(9); expect(saved.answers[0].answer).toBe('No');
+    await view.unmount();
+    mockSearchParams = {id:saved.id};
+    const completed = await render(React.createElement(CasResults));
+    await waitFor(() => expect(completed.getByText('Self-reported score: 9/10')).toBeTruthy());
+    await fireEvent.press(completed.getByText('Back to Track'));
+    expect(router.dismissTo).toHaveBeenCalledWith('/(tabs)/track');
+  });
+  test('saves progress on exit and resumes the symptom assessment', async () => {
+    const view = await render(React.createElement(SymptomQuiz));
+    await waitFor(() => expect(view.getByText('Question 1/12')).toBeTruthy());
+    await choose(view,'Mild','Next','Question 2/12');
+    await fireEvent.press(view.getByText('Exit assessment'));
+    const choices = Alert.alert.mock.calls.at(-1)[2];
+    expect(choices.map(a=>a.text)).toEqual(['Keep answering','Discard','Save and exit']);
+    await act(async () => choices[2].onPress());
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/(tabs)/track'));
+    await view.unmount();
+    const resumed = await render(React.createElement(SymptomQuiz));
+    await waitFor(() => expect(resumed.getByText('Question 2/12')).toBeTruthy());
+  });
+  test('malformed or foreign result id does not crash or expose answers', async () => {
+    await ResultStorage.save('owner-b',result('foreign'));
+    mockSearchParams = { id:'foreign', answers:'{broken' };
+    const view = await render(React.createElement(CasResults));
+    await waitFor(() => expect(view.getByText('Result not available')).toBeTruthy());
+    expect(view.queryByText('Pain?')).toBeNull();
+    await view.unmount();
     const symptom = await render(React.createElement(SymptomResults));
-    expect(symptom.getByText('Assessment Completed')).toBeTruthy();
-    expect(symptom.queryByText('+1')).toBeNull();
-    await fireEvent.press(symptom.getByText('Home'));
-    expect(router.replace).toHaveBeenCalledWith('/(tabs)/home');
+    await waitFor(() => expect(symptom.getByText('Result not available')).toBeTruthy());
   });
-
-  test('completes both quizzes and reports save errors', async () => {
-    const cas = await render(React.createElement(CasQuiz));
-    await completeQuiz(cas, 10, (index) => (index % 2 === 0 ? 'Yes' : 'No'));
-    await waitFor(() => {
-      expect(router.replace).toHaveBeenCalledWith(
-        expect.objectContaining({
-          pathname: '/track/assessment/casresult',
-        })
-      );
-    });
-
-    router.replace.mockClear();
-    const symptomSuccess = await render(React.createElement(SymptomQuiz));
-    await completeQuiz(
-      symptomSuccess,
-      12,
-      (index) => (index % 2 === 0 ? 'Mild' : 'Worsening')
-    );
-    await waitFor(() => {
-      expect(router.replace).toHaveBeenCalledWith(
-        expect.objectContaining({
-          pathname: '/track/sassessment/symptomresult',
-        })
-      );
-    });
-
-    router.replace.mockClear();
-    storage.setItem.mockRejectedValueOnce(new Error('disk full'));
-    const symptom = await render(React.createElement(SymptomQuiz));
-    await completeQuiz(
-      symptom,
-      12,
-      (index) => (index % 2 === 0 ? 'Mild' : 'Worsening')
-    );
-    await waitFor(() => {
-      expect(Alert.alert).toHaveBeenCalledWith(
-        'Unable to save assessment',
-        'disk full'
-      );
-    });
-    expect(router.replace).not.toHaveBeenCalled();
-  });
-
-  test.each([
-    [CasQuiz, 10, (index) => (index % 2 === 0 ? 'Yes' : 'No')],
-    [SymptomQuiz, 12, (index) => (index % 2 === 0 ? 'Mild' : 'Worsening')],
-  ])('disables submission while %s is saving', async (Quiz, count, choiceForQuestion) => {
-    const view = await render(React.createElement(Quiz));
-    await completeQuiz(view, count - 1, choiceForQuestion, 'Next');
-    await fireEvent.press(view.getByText(choiceForQuestion(count - 1)));
-
-    let finishSave;
-    storage.setItem.mockImplementationOnce(
-      () => new Promise((resolve) => {
-        finishSave = resolve;
-      })
-    );
-    const submission = fireEvent.press(view.getByText('Submit'));
-    await waitFor(() => {
-      expect(view.getByText('Saving...')).toBeTruthy();
-    });
-
-    await act(async () => finishSave());
-    await submission;
-  });
-
-  test.each([
-    [new Error('CAS storage failure'), 'CAS storage failure'],
-    ['unknown save failure', 'Please try again.'],
-  ])('reports CAS save failures', async (error, message) => {
-    storage.setItem.mockRejectedValueOnce(error);
-    const cas = await render(React.createElement(CasQuiz));
-    await completeQuiz(cas, 10, (index) => (index % 2 === 0 ? 'Yes' : 'No'));
-
-    await waitFor(() => {
-      expect(Alert.alert).toHaveBeenCalledWith(
-        'Unable to save assessment',
-        message
-      );
-    });
-  });
-
-  test('uses the fallback for non-Error symptom save failures', async () => {
-    storage.setItem.mockRejectedValueOnce('unknown symptom save failure');
-    const symptom = await render(React.createElement(SymptomQuiz));
-    await completeQuiz(
-      symptom,
-      12,
-      (index) => (index % 2 === 0 ? 'Mild' : 'Worsening')
-    );
-
-    await waitFor(() => {
-      expect(Alert.alert).toHaveBeenCalledWith(
-        'Unable to save assessment',
-        'Please try again.'
-      );
-    });
-  });
-});
-
-describe('tracking result review', () => {
-  test('shows loaded results and clears them after confirmation', async () => {
-    storage.getItem.mockResolvedValue(JSON.stringify(validResults));
+  test('history collapses answers and allows individual deletion', async () => {
+    await ResultStorage.save('owner-a',result('1'));
     const view = await render(React.createElement(ResultsReview));
-    await focusResultsScreen();
-
-    await waitFor(() => expect(view.getByText('Clear All Results')).toBeTruthy());
-    expect(view.getByText('Score: 2')).toBeTruthy();
-    expect(view.getByText(/Pain\?/)).toBeTruthy();
-    expect(view.getByText('Dry eyes')).toBeTruthy();
-
-    await fireEvent.press(view.getByText('Clear All Results'));
-    const alertButtons = Alert.alert.mock.calls.at(-1)[2];
-    await act(async () => alertButtons[1].onPress());
-
-    await waitFor(() => expect(view.getAllByText('No saved results yet.')).toHaveLength(2));
-  });
-
-  test('reports load failures and supports empty results', async () => {
-    storage.getItem.mockRejectedValueOnce(new Error('storage unavailable'));
-    const failed = await render(React.createElement(ResultsReview));
-    await focusResultsScreen();
-    await waitFor(() => {
-      expect(failed.getByText('storage unavailable')).toBeTruthy();
-    });
-
-    storage.getItem.mockResolvedValueOnce(JSON.stringify({ cas: [], symptom: [] }));
-    const empty = await render(React.createElement(ResultsReview));
-    await focusResultsScreen();
-    await waitFor(() => {
-      expect(empty.getAllByText('No saved results yet.')).toHaveLength(2);
-    });
-    expect(empty.queryByText('Clear All Results')).toBeNull();
-  });
-
-  test('uses a fallback message for non-Error load failures', async () => {
-    storage.getItem.mockRejectedValueOnce('unknown storage failure');
-    const view = await render(React.createElement(ResultsReview));
-    await focusResultsScreen();
-
-    await waitFor(() => {
-      expect(view.getByText('Unable to load saved results.')).toBeTruthy();
-    });
-  });
-
-  test.each([
-    [new Error('remove failed'), 'remove failed'],
-    ['unknown removal failure', 'Please try again.'],
-  ])('reports clear failures and restores the button', async (error, message) => {
-    storage.getItem.mockResolvedValue(JSON.stringify({
-      cas: [validCas],
-      symptom: [],
-    }));
-    storage.removeItem.mockRejectedValueOnce(error);
-    const view = await render(React.createElement(ResultsReview));
-    await focusResultsScreen();
-    await waitFor(() => expect(view.getByText('Clear All Results')).toBeTruthy());
-
-    await fireEvent.press(view.getByText('Clear All Results'));
+    await waitFor(() => expect(view.getByText('View answers')).toBeTruthy());
+    expect(view.queryByText('Pain?')).toBeNull();
+    await fireEvent.press(view.getByText('View answers'));
+    expect(view.getByText('Pain?')).toBeTruthy();
+    await fireEvent.press(view.getByText('Delete this result'));
     const buttons = Alert.alert.mock.calls.at(-1)[2];
     await act(async () => buttons[1].onPress());
-
-    expect(Alert.alert).toHaveBeenLastCalledWith(
-      'Unable to clear results',
-      message
-    );
-    await waitFor(() => expect(view.getByText('Clear All Results')).toBeTruthy());
-  });
-
-  test('shows a clearing state while removal is pending', async () => {
-    storage.getItem.mockResolvedValue(JSON.stringify({
-      cas: [validCas],
-      symptom: [],
-    }));
-    let finishRemoval;
-    storage.removeItem.mockReturnValueOnce(
-      new Promise((resolve) => {
-        finishRemoval = resolve;
-      })
-    );
-    const view = await render(React.createElement(ResultsReview));
-    await focusResultsScreen();
-    await waitFor(() => expect(view.getByText('Clear All Results')).toBeTruthy());
-
-    await fireEvent.press(view.getByText('Clear All Results'));
-    const buttons = Alert.alert.mock.calls.at(-1)[2];
-    let clearPromise;
-    await act(async () => {
-      clearPromise = buttons[1].onPress();
-      await Promise.resolve();
-    });
-    expect(view.getByText('Clearing...')).toBeTruthy();
-
-    await act(async () => {
-      finishRemoval();
-      await clearPromise;
-    });
-    await waitFor(() => {
-      expect(view.getAllByText('No saved results yet.')).toHaveLength(2);
-    });
-  });
-
-  test('ignores result loads that settle after focus cleanup', async () => {
-    let resolveLoad;
-    storage.getItem.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveLoad = resolve;
-      })
-    );
-    const view = await render(React.createElement(ResultsReview));
-    const cleanup = await focusResultsScreen();
-    await act(async () => {
-      cleanup();
-      resolveLoad(JSON.stringify({ cas: [], symptom: [] }));
-      await Promise.resolve();
-    });
-    expect(view.getByText('Loading results...')).toBeTruthy();
-
-    let rejectLoad;
-    storage.getItem.mockReturnValueOnce(
-      new Promise((_resolve, reject) => {
-        rejectLoad = reject;
-      })
-    );
-    const failed = await render(React.createElement(ResultsReview));
-    const failedCleanup = await focusResultsScreen();
-    await act(async () => {
-      failedCleanup();
-      rejectLoad(new Error('late failure'));
-      await Promise.resolve();
-    });
-    expect(failed.queryByText('late failure')).toBeNull();
-    expect(failed.getByText('Loading results...')).toBeTruthy();
+    await waitFor(() => expect(view.getByText('No saved results yet.')).toBeTruthy());
   });
 });
+async function choose(view, option, button, expected) {
+  await waitFor(() => {
+    const radio = view.getByRole('radio', {name: option});
+    expect(radio.props.accessibilityState.disabled).toBe(false);
+  });
+
+  await fireEvent.press(view.getByRole('radio', {name: option}));
+
+  await waitFor(() => {
+    const radio = view.getByRole('radio', {name: option});
+    expect(radio.props.accessibilityState.checked).toBe(true);
+
+    const next = view.getByRole('button', {name: button});
+    expect(next.props.accessibilityState.disabled).toBe(false);
+  });
+
+  await fireEvent.press(view.getByRole('button', {name: button}));
+
+  await waitFor(() => {
+    expect(view.getByText(expected)).toBeTruthy();
+  });
+}
 
 test('TrackCard navigates when pressed', async () => {
   const view = await render(React.createElement(TrackCard, {
@@ -529,25 +275,3 @@ test('tab navigation resolves fallback and supplied icon colors', async () => {
   expect(icon({ color: 'purple' }).props.color).toBe('purple');
 });
 
-async function completeQuiz(view, count, choiceForQuestion, finalLabel = 'Submit') {
-  for (let question = 0; question < count; question += 1) {
-    const option = choiceForQuestion(question);
-    await act(async () => {
-      fireEvent.press(view.getByText(option));
-    });
-
-    const buttonLabel = question === count - 1 ? finalLabel : 'Next';
-    await act(async () => {
-      fireEvent.press(view.getByText(buttonLabel));
-    });
-  }
-}
-
-async function focusResultsScreen() {
-  const callback = mockUseFocusEffect.mock.calls.at(-1)[0];
-  let cleanup;
-  await act(async () => {
-    cleanup = callback();
-  });
-  return cleanup;
-}

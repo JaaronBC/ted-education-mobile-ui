@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import AppCard from "@/components/ui/app-card";
 import {
   formatCollectionDate,

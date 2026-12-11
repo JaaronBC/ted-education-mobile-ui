@@ -1,7 +1,9 @@
+import { newHealthId } from "../../storage/healthRepository";
 import { AccessibleInput } from '@/components/ui/AccessibleInput';
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
 import { useMemo, useState } from "react";
-import { Modal, ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, ScrollView, Pressable, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import AppButton from "@/components/ui/app-button";
 import {
   doseUnits,
@@ -42,7 +44,6 @@ type MedicationFormValues = {
   customInstructions: string;
   startDate: string;
   notes: string;
-  remindersEnabled: boolean;
 };
 
 type MedicationFormErrors = {
@@ -59,15 +60,6 @@ type MedicationFormErrors = {
 const frequencyLabels = Object.fromEntries(
   frequencyOptions.map(option => [option.id, option.label])
 ) as Record<FrequencyOptionId, string>;
-
-function supportsReminders(frequency: FrequencyOptionId): boolean {
-  return [
-    "once-daily",
-    "twice-daily",
-    "three-daily",
-    "weekly",
-  ].includes(frequency);
-}
 
 function inferFrequency(schedule: MedicationSchedule): FrequencyOptionId {
   if (schedule.type === "daily") {
@@ -110,7 +102,6 @@ function createInitialValues(
       customInstructions: "",
       startDate: "",
       notes: "",
-      remindersEnabled: true,
     };
   }
 
@@ -145,7 +136,6 @@ function createInitialValues(
         : "",
     startDate: initialMedication.startDate,
     notes: initialMedication.notes ?? "",
-    remindersEnabled: initialMedication.remindersEnabled,
   };
 }
 
@@ -195,7 +185,6 @@ export default function MedicationFormModal({
     );
   }, [values.selectedMedicationId, medicationDefinitions]);
 
-  const remindersSupported = supportsReminders(values.frequency);
 
   function update<K extends keyof MedicationFormValues>(
     key: K,
@@ -235,10 +224,6 @@ export default function MedicationFormModal({
         ...current,
         frequency: nextFrequency,
         dailyTimes: nextTimes,
-        remindersEnabled:
-          nextFrequency === "as-needed" || nextFrequency === "custom"
-            ? false
-            : current.remindersEnabled,
       };
     });
   }
@@ -354,7 +339,7 @@ export default function MedicationFormModal({
       values.doseUnit === "Other" ? values.customUnit.trim() : values.doseUnit;
 
     const nextMedication: PatientMedication = {
-      id: initialMedication?.id ?? `pm-${Date.now()}`,
+      id: initialMedication?.id ?? newHealthId("pm"),
       medicationId: selected?.id,
       name,
       dose: Number(values.dose),
@@ -362,7 +347,7 @@ export default function MedicationFormModal({
       schedule: buildSchedule(),
       startDate: values.startDate.trim(),
       endDate: initialMedication?.endDate,
-      remindersEnabled: remindersSupported ? values.remindersEnabled : false,
+      remindersEnabled: false,
       isActive: initialMedication?.isActive ?? true,
       notes: values.notes.trim() || undefined,
     };
@@ -603,37 +588,7 @@ export default function MedicationFormModal({
             </View>
 
             <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Reminder preference (simulated)</Text>
-              <Pressable
-                style={[
-                  styles.dropdown,
-                  !remindersSupported && styles.dropdownDisabled,
-                ]}
-                disabled={!remindersSupported}
-                onPress={() => {
-                  setValues(current =>
-                    supportsReminders(current.frequency)
-                      ? {
-                          ...current,
-                          remindersEnabled: !current.remindersEnabled,
-                        }
-                      : current
-                  );
-                }}
-                accessibilityRole="switch"
-                accessibilityState={{
-                  checked: values.remindersEnabled,
-                  disabled: !remindersSupported,
-                }}
-              >
-                <Text style={styles.dropdownText}>
-                  {!remindersSupported
-                    ? "Disabled for this schedule"
-                    : values.remindersEnabled
-                      ? tr10("Enabled")
-                      : tr10("Disabled")}
-                </Text>
-              </Pressable>
+              <Text style={styles.label}>Automatic reminders are not available in this build.</Text>
             </View>
           </ScrollView>
 

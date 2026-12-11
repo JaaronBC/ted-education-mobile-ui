@@ -1,7 +1,8 @@
 import { AccessibleInput } from '@/components/ui/AccessibleInput';
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
 import { useState } from "react";
-import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import AppButton from "@/components/ui/app-button";
 import type { TreatmentNote } from "@/features/health/constants/treatments";
 import { theme } from "@/constants/theme";

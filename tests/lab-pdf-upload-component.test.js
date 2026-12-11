@@ -25,14 +25,13 @@ const LabPdfUpload = require('../src/features/health/components/labs/lab-pdf-upl
 async function mount(props = {}) {
   return await render(React.createElement(LabPdfUpload, {
     onUploadSuccess: jest.fn(),
+    getToken: async () => "synthetic-token",
     ...props,
   }));
 }
 
 async function press(view, name) {
-  await act(async () => {
-    fireEvent.press(view.getByText(name));
-  });
+  await fireEvent.press(view.getByText(name));
 }
 
 beforeEach(() => {
@@ -172,13 +171,13 @@ describe('LabPdfUpload component behavior', () => {
     );
 
     await act(async () => {
-      fireEvent.press(view.getByText('Upload Lab Report'));
+      void fireEvent.press(view.getByText('Upload Lab Report'));
     });
 
     await waitFor(() => expect(view.getByText('Cancel')).toBeTruthy());
 
     await act(async () => {
-      fireEvent.press(view.getByText('Cancel'));
+      await fireEvent.press(view.getByText('Cancel'));
     });
 
     await waitFor(() => expect(view.getByText('Upload canceled.')).toBeTruthy());

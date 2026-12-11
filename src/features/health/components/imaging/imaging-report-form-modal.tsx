@@ -1,10 +1,11 @@
 import { AccessibleInput } from '@/components/ui/AccessibleInput';
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
 import { useState } from "react";
-import { Modal, ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import AppButton from "@/components/ui/app-button";
 import AppCard from "@/components/ui/app-card";
-import AppIcon from "@/components/ui/app-icon";
+import { newHealthId } from "../../storage/healthRepository";
 import {
   isValidImagingDate,
   type ImagingReport,
@@ -29,7 +30,6 @@ type ImagingReportFormValues = {
 };
 
 type ImagingReportFormErrors = {
-  fileName?: string;
   name?: string;
   reportDate?: string;
   location?: string;
@@ -66,7 +66,7 @@ export default function ImagingReportFormModal({
   onCancel,
   onSave,
 }: ImagingReportFormModalProps) {
-  const { tr: tr10 } = useLocale10();
+  const { t: tr10 } = useLocale10();
 
   const [values, setValues] = useState<ImagingReportFormValues>(() =>
     createInitialValues(initialReport),
@@ -83,23 +83,8 @@ export default function ImagingReportFormModal({
     }));
   }
 
-  function simulatePdfSelection() {
-    const timestamp = new Date().toISOString().slice(0, 10);
-    const fileName = `imaging-report-${timestamp}.pdf`;
-
-    setValues((current) => ({
-      ...current,
-      fileName,
-      fileUri: `mock://imaging/${fileName}`,
-    }));
-  }
-
   function validate(): ImagingReportFormErrors {
     const nextErrors: ImagingReportFormErrors = {};
-
-    if (!values.fileName.trim() || !values.fileUri.trim()) {
-      nextErrors.fileName = "Select a simulated report document.";
-    }
 
     if (!values.name.trim()) {
       nextErrors.name = "Report name is required.";
@@ -127,12 +112,12 @@ export default function ImagingReportFormModal({
     }
 
     const report: ImagingReport = {
-      id: initialReport?.id ?? `imaging-${Date.now()}`,
+      id: initialReport?.id ?? newHealthId("imaging"),
       name: values.name.trim(),
       reportDate: values.reportDate.trim(),
       location: values.location.trim(),
       fileName: values.fileName.trim(),
-      fileUri: values.fileUri.trim(),
+      fileUri: "",
       notes: values.notes.trim() ? values.notes.trim() : undefined,
     };
 
@@ -150,35 +135,17 @@ export default function ImagingReportFormModal({
         <View style={styles.surface}>
           <Text style={styles.title}>
             {mode === "create"
-              ? tr10("Upload Imaging Report")
+              ? tr10("Add Imaging Record")
               : "Edit Report Details"}
           </Text>
           <Text style={styles.subtitle}>
-            Record your imaging report details alongside the associated report
+            Record imaging details only. PDF storage and viewing are not available.
           </Text>
 
           <ScrollView contentContainerStyle={styles.formContent}>
             <AppCard style={styles.formCard}>
-              <Text style={styles.label}>Simulated PDF</Text>
-              <Pressable
-                style={styles.selectButton}
-                onPress={simulatePdfSelection}
-                accessibilityRole="button"
-                accessibilityLabel="Simulate selecting a PDF report"
-              >
-                <AppIcon
-                  icon="Records"
-                  size={20}
-                  color={theme.colors.darkBlue}
-                  strokeWidth={2}
-                />
-                <Text style={styles.selectButtonText}>
-                  {values.fileName || "Select simulated report document"}
-                </Text>
-              </Pressable>
-              {errors.fileName ? (
-                <Text style={styles.errorText}>{errors.fileName}</Text>
-              ) : null}
+              <Text style={styles.label}>Source filename (optional)</Text>
+              <AccessibleInput labelKey="Source filename (optional)" value={values.fileName} onChangeText={text=>updateField("fileName",text)} style={styles.input}/>
             </AppCard>
 
             <AppCard style={styles.formCard}>

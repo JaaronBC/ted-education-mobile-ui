@@ -1,7 +1,6 @@
 import type { Href } from "expo-router";
 import type { AppIconName } from "@/components/ui/app-icon";
 import type { HealthSummaryData } from "@/features/health/constants/health-summaries";
-import { dummyHealthDashboard } from "@/features/health/mockdata/health-dashboard-data";
 
 export type HealthCategory = {
   id: "labs" | "imaging" | "medications" | "treatments" | "records";
@@ -19,7 +18,6 @@ export const healthCategories: HealthCategory[] = [
     description: "Review your laboratory results",
     icon: "Labs",
     route: "/health/labs",
-    summary: dummyHealthDashboard.labs,
   },
   {
     id: "imaging",
@@ -27,7 +25,6 @@ export const healthCategories: HealthCategory[] = [
     description: "View your imaging reports",
     icon: "Imaging",
     route: "/health/imaging",
-    summary: dummyHealthDashboard.imaging,
   },
   {
     id: "medications",
@@ -35,7 +32,6 @@ export const healthCategories: HealthCategory[] = [
     description: "Review your medications",
     icon: "Medications",
     route: "/health/medications",
-    summary: dummyHealthDashboard.medications,
   },
   {
     id: "treatments",
@@ -47,7 +43,7 @@ export const healthCategories: HealthCategory[] = [
   {
     id: "records",
     title: "Medical Records",
-    description: "Access your medical documents",
+    description: "View and export saved local health records",
     icon: "Records",
     route: "/health/records",
   },

@@ -11,7 +11,7 @@ export default function TrackScreen() {
     <View style={styles.screen}>
       <ScreenContainer>
         <ScrollView contentContainerStyle={styles.container}>
-          <SectionHeader title="Track" BackButton />
+          <SectionHeader title="Track" />
 
           <View style={styles.content}>
             <Text className="text-left text-[18px] leading-[25px] text-[#618FA7]"
@@ -20,12 +20,12 @@ export default function TrackScreen() {
                 fontWeight: '200',
               }}
             >
-              Take CAS assessments and standardized pictures for tracking purposes.
+              Track your symptoms, complete self-assessments and take guided photos.
             </Text>
             <TrackCard
               icon="Test"
               name="CAS Assessment"
-              accessibilityLabel="cas"
+              accessibilityLabel="CAS Assessment"
               description="Take CAS assessments on TED-related symptoms."
               link="/track/assessment/casland"
             />
@@ -47,7 +47,7 @@ export default function TrackScreen() {
               icon="Results"
               name="View Results"
               accessibilityLabel="Results"
-              description="View CAS assessment results for tracking."
+              description="View your CAS and symptom assessment history."
               link="/track/storage/review"
             />
             <DisclaimerCard

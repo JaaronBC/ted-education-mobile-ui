@@ -1,5 +1,5 @@
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
-import { Text, View, StyleSheet, ScrollView, Pressable } from "react-native";
+import { View, StyleSheet, ScrollView, Pressable } from "react-native";
 import { Slot, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AppCard from "@/components/ui/app-card";
@@ -7,21 +7,17 @@ import { theme } from "@/constants/theme";
 import SectionHeader from "@/components/ui/section-header";
 import { healthCategories } from "@/features/health/constants/health-categories";
 
-import { useSession } from '@/contexts/SessionContext';
-import { sessionGeneration } from '@/services/sessionTokens';
+import { AppText as Text } from "@/components/ui/AppText";
+import { HealthWorkspace } from "@/features/health/storage/HealthWorkspace";
 
 export default function HealthLayout() {
-  const { tr: tr10 } = useLocale10();
+  const { t: tr10 } = useLocale10();
 
-  const { user } = useSession();
-
-  const healthSessionKey =
-    (user?.id ?? 'guest') + ':' + sessionGeneration();
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
         <View style={styles.navContainer}>
-          <SectionHeader title={tr10("My Health")} BackButton backRoute="/health" />
+          <SectionHeader title={tr10("My Health")} BackButton onBackPress={()=>router.replace("/(tabs)/health")} />
 
           <ScrollView
             horizontal
@@ -31,11 +27,11 @@ export default function HealthLayout() {
             {healthCategories.map((category) => (
               <Pressable accessibilityRole="button"
                 key={category.id}
-                onPress={() => router.push(category.route)}
+                onPress={() => router.replace(category.route)}
                 style={styles.card}
               >
                 <AppCard style={styles.tab}>
-                  <Text style={styles.tabTitle}>{category.title}</Text>
+                  <Text style={styles.tabTitle}>{tr10(category.title)}</Text>
                 </AppCard>
               </Pressable>
             ))}
@@ -49,13 +45,12 @@ export default function HealthLayout() {
             color: theme.colors.secondaryText,
             fontSize: 13,
           }}
-        >{tr10("Demo data only. Do not enter real patient information. Changes are not saved to your account.")} </Text>
+        >{tr10("Development preview. Records are saved on this device for your account only. Do not enter real patient information.")} </Text>
 
         <View
-          key={healthSessionKey}
           style={styles.content}
         >
-          <Slot />
+          <HealthWorkspace><Slot /></HealthWorkspace>
         </View>
       </View>
     </SafeAreaView>

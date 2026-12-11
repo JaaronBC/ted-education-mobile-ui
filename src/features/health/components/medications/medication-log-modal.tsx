@@ -1,7 +1,9 @@
+import { newHealthId } from "../../storage/healthRepository";
 import { AccessibleInput } from '@/components/ui/AccessibleInput';
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
 import { useMemo, useState } from "react";
-import { Modal, ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, ScrollView, Pressable, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import AppButton from "@/components/ui/app-button";
 import {
   type MedicationLog,
@@ -140,7 +142,7 @@ export default function MedicationLogModal({
     ).toISOString();
 
     const nextLog: MedicationLog = {
-      id: `log-${Date.now()}`,
+      id: newHealthId("log"),
       patientMedicationId: medication.id,
       scheduledOccurrenceId: selectedOccurrence?.id || undefined,
       scheduledAt: selectedOccurrence?.scheduledAt || undefined,

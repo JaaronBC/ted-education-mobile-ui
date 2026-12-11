@@ -1,6 +1,6 @@
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
-import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Alert, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import MedicationCard from "@/features/health/components/medications/medication-card";
 import MedicationDoseCard from "@/features/health/components/medications/medication-dose-card";
 import MedicationFormModal from "@/features/health/components/medications/medication-form-modal";
@@ -15,10 +15,9 @@ import {
   type PatientMedication,
 } from "@/features/health/constants/medications";
 import { theme } from "@/constants/theme";
-import {
-  mockMedicationLogs,
-  mockPatientMedications,
-} from "@/features/health/mockdata/medications";
+import { useHealthCollection, useHealthWorkspace } from "@/features/health/storage/HealthWorkspace";
+import { newHealthId } from "@/features/health/storage/healthRepository";
+import { AppText as Text } from "@/components/ui/AppText";
 import {
   getCandidateOccurrencesForMedicationDate,
   getScheduledOccurrencesForDate,
@@ -30,12 +29,11 @@ import {
 type MedicationsView = "today" | "my-medications" | "history";
 
 export default function MedicationsScreen() {
-  const { tr: tr10 } = useLocale10();
+  const { t: tr10 } = useLocale10();
 
-  const [medications, setMedications] = useState<PatientMedication[]>(
-    mockPatientMedications,
-  );
-  const [logs, setLogs] = useState<MedicationLog[]>(mockMedicationLogs);
+  const [medications, setMedications] = useHealthCollection("medications");
+  const [logs, setLogs] = useHealthCollection("logs");
+  const { update } = useHealthWorkspace();
   const [selectedView, setSelectedView] = useState<MedicationsView>("today");
   const [historyFilterMedicationId, setHistoryFilterMedicationId] = useState<
     string | "all"
@@ -50,7 +48,9 @@ export default function MedicationsScreen() {
 
   const [logModalVisible, setLogModalVisible] = useState(false);
 
-  const todayKey = toLocalDateKey(new Date());
+  const [today, setToday] = useState(()=>new Date());
+  useEffect(()=>{const refresh=()=>setToday(new Date()); const timer=setInterval(refresh,60000); const sub=AppState.addEventListener("change",state=>{if(state==="active")refresh();}); return ()=>{clearInterval(timer);sub.remove();};},[]);
+  const todayKey = toLocalDateKey(today);
 
   const todayOccurrences = useMemo(
     () => getScheduledOccurrencesForDate(medications, todayKey),
@@ -58,8 +58,8 @@ export default function MedicationsScreen() {
   );
 
   const overview = useMemo(
-    () => getTodayOverview(medications, logs, new Date()),
-    [medications, logs],
+    () => getTodayOverview(medications, logs, today),
+    [medications, logs, today],
   );
 
   const selectedMedication = useMemo(() => {
@@ -90,23 +90,24 @@ export default function MedicationsScreen() {
     setLogModalVisible(true);
   }
 
-  function saveMedication(nextMedication: PatientMedication) {
+  async function saveMedication(nextMedication: PatientMedication) {
+    nextMedication = {...nextMedication, remindersEnabled:false};
     if (formMode === "edit") {
-      setMedications((current) =>
+      if (!await setMedications((current) =>
         current.map((item) =>
           item.id === nextMedication.id ? nextMedication : item,
         ),
-      );
+      )) return;
       setFormVisible(false);
       return;
     }
 
-    setMedications((current) => [nextMedication, ...current]);
+    if (!await setMedications((current) => [nextMedication, ...current])) return;
     setFormVisible(false);
   }
 
-  function saveManualLog(nextLog: MedicationLog) {
-    setLogs((current) => [nextLog, ...current]);
+  async function saveManualLog(nextLog: MedicationLog) {
+    if (!await setLogs(current => { if(nextLog.scheduledOccurrenceId && hasLogForOccurrence(current,nextLog.scheduledOccurrenceId)) return current; return [nextLog,...current]; })) return;
     setLogModalVisible(false);
   }
 
@@ -124,7 +125,7 @@ export default function MedicationsScreen() {
     }
 
     const nextLog: MedicationLog = {
-      id: `log-${Date.now()}`,
+      id: newHealthId("log"),
       patientMedicationId: occurrence.patientMedicationId,
       scheduledOccurrenceId: occurrence.id,
       scheduledAt: occurrence.scheduledAt,
@@ -133,7 +134,7 @@ export default function MedicationsScreen() {
       unit: occurrence.unit,
     };
 
-    setLogs((current) => [nextLog, ...current]);
+    void setLogs(current => hasLogForOccurrence(current, occurrenceId) ? current : [nextLog, ...current]);
   }
 
   function undoOccurrenceTaken(occurrenceId: string) {
@@ -142,26 +143,8 @@ export default function MedicationsScreen() {
     );
   }
 
-  function toggleReminder(medicationId: string) {
-    setMedications((current) =>
-      current.map((item) => {
-        if (item.id !== medicationId) {
-          return item;
-        }
-
-        const supportsReminders =
-          item.schedule.type === "daily" || item.schedule.type === "weekly";
-
-        if (!supportsReminders) {
-          return item;
-        }
-
-        return {
-          ...item,
-          remindersEnabled: !item.remindersEnabled,
-        };
-      }),
-    );
+  function deleteMedication(id: string) {
+    Alert.alert("Delete medication record?", "This removes its recorded dose history. It does not change your medical treatment.", [{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{void update(old=>({...old,medications:old.medications.filter(m=>m.id!==id),logs:old.logs.filter(l=>l.patientMedicationId!==id)}));}}]);
   }
 
   function deactivateMedication(medicationId: string) {
@@ -187,7 +170,7 @@ export default function MedicationsScreen() {
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.headerBlock}>
           <Text style={styles.description}>
-            Manage medications, track doses, and configure reminders.
+            Manage medications and record doses. No automatic medication reminders are sent.
           </Text>
           <AppButton title={tr10("Add Medication")} onPress={openCreateMedication} />
         </View>
@@ -310,7 +293,7 @@ export default function MedicationsScreen() {
                   medication={medication}
                   onEdit={openEditMedication}
                   onManualLog={openManualLog}
-                  onToggleReminder={toggleReminder}
+                  onDelete={deleteMedication}
                   onDeactivate={deactivateMedication}
                   onReactivate={reactivateMedication}
                 />
@@ -326,7 +309,7 @@ export default function MedicationsScreen() {
                     medication={medication}
                     onEdit={openEditMedication}
                     onManualLog={openManualLog}
-                    onToggleReminder={toggleReminder}
+                    onDelete={deleteMedication}
                     onDeactivate={deactivateMedication}
                     onReactivate={reactivateMedication}
                   />
@@ -340,6 +323,7 @@ export default function MedicationsScreen() {
           <MedicationHistory
             logs={logs}
             medications={medications}
+            onDeleteLog={id=>Alert.alert("Delete dose log?","This cannot be undone.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{void setLogs(old=>old.filter(l=>l.id!==id));}}])}
             selectedMedicationId={historyFilterMedicationId}
             onChangeSelectedMedicationId={(value) => {
               setHistoryFilterMedicationId(value);

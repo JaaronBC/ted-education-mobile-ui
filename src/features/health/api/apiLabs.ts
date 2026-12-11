@@ -79,7 +79,7 @@ function isValidMeasurementValue(value: unknown): boolean {
   if (
     maybe.value !== undefined &&
     maybe.value !== null &&
-    typeof maybe.value !== "number"
+    (typeof maybe.value !== "number" || !Number.isFinite(maybe.value))
   ) {
     return false;
   }
@@ -105,7 +105,7 @@ function isValidMeasurementValue(value: unknown): boolean {
     if (
       range.low !== undefined &&
       range.low !== null &&
-      typeof range.low !== "number"
+      (typeof range.low !== "number" || !Number.isFinite(range.low))
     ) {
       return false;
     }
@@ -113,7 +113,7 @@ function isValidMeasurementValue(value: unknown): boolean {
     if (
       range.high !== undefined &&
       range.high !== null &&
-      typeof range.high !== "number"
+      (typeof range.high !== "number" || !Number.isFinite(range.high))
     ) {
       return false;
     }
@@ -290,6 +290,7 @@ export async function uploadLabPdf(
   token?: string | null,
   signal?: AbortSignal,
 ): Promise<LabUploadResponse> {
+  if (!token?.trim()) throw new Error("Sign in to upload a test PDF.");
   if (!API_URL) {
     throw new Error("API URL is not configured.");
   }
@@ -303,11 +304,7 @@ export async function uploadLabPdf(
     method: "POST",
     headers: {
       Accept: "application/json",
-      ...(token
-        ? {
-            Authorization: `Bearer ${token}`,
-          }
-        : {}),
+      Authorization: `Bearer ${token}`,
       ...(["android", "ios", "web"].includes(Platform.OS)
         ? { "X-TED-Platform": Platform.OS }
         : {}),

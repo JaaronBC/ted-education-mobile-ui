@@ -1,5 +1,6 @@
 import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { AppText as Text } from "@/components/ui/AppText";
 import AppCard from "@/components/ui/app-card";
 import {
   countReportedMeasurements,
@@ -36,7 +37,7 @@ export default function LabHistoryCard({
           <Text style={styles.collectionDate}>
             {formatCollectionDate(report.collectedAt)}
           </Text>
-          <Text style={styles.pdfBadge}>PDF linked</Text>
+          <Text style={styles.pdfBadge}>Source noted (file not stored)</Text>
         </View>
 
         <Text style={styles.fileName}>{report.pdfFileName}</Text>
