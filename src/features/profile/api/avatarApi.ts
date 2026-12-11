@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { File } from 'expo-file-system';
 import {
   apiRequest,
   SessionChangedError,
@@ -101,11 +102,19 @@ export const avatarApi = {
           'avatar.' + extension,
         );
       } else {
-        form.append('file', {
-          uri,
-          type: mimeType,
-          name: 'avatar.' + extension,
-        } as unknown as Blob);
+        const file = new File(uri);
+
+        if (!file.exists || file.size <= 0) {
+          throw Error('Unable to read selected photo.');
+        }
+
+        if (file.size > 3 * 1024 * 1024) {
+          throw Error('Photo exceeds 3 MB.');
+        }
+
+        assertSession();
+
+        form.append('file', file);
       }
 
       assertSession();

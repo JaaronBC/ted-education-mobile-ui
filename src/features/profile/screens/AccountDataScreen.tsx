@@ -87,6 +87,7 @@ export default function DataManagementScreen() {
     <DataManagementContent
       key={user.id + ':' + epoch}
       epoch={epoch}
+      ownerId={user.id}
       canDelete={user.role === 'PATIENT'}
     />
   );
@@ -94,9 +95,11 @@ export default function DataManagementScreen() {
 
 function DataManagementContent({
   epoch,
+  ownerId,
   canDelete,
 }: {
   epoch: number;
+  ownerId: string;
   canDelete: boolean;
 }) {
   const { t: t12 } = useLocale12();
@@ -105,11 +108,7 @@ function DataManagementContent({
 
   const router = useRouter();
 
-  const {
-    user,
-    getToken,
-    clearLocalSession,
-  } = useSession();
+  const { getToken, clearLocalSession } = useSession();
 
   const [action, setAction] =
     useState<Action | null>(null);
@@ -287,12 +286,25 @@ function DataManagementContent({
     (mode !== 'password' && mode !== 'google') ||
     !verification.foreground;
 
+  function actionAllowed(next: Action) {
+    return next === 'export'
+      ? Platform.OS === 'android'
+      : canDelete;
+  }
+
+  function blockedFor(next: Action) {
+    return (
+      formBlocked ||
+      !actionAllowed(next) ||
+      (mode === 'password' && !password) ||
+      (mode === 'google' && !verification.ready) ||
+      (mfaEnabled === true && !/^[0-9]{6}$/.test(mfaCode)) ||
+      (next === 'delete' && confirmation !== 'DELETE')
+    );
+  }
+
   const submitBlocked =
-    formBlocked ||
-    (mode === 'password' && !password) ||
-    (mode === 'google' && !verification.ready) ||
-    (mfaEnabled === true && !/^[0-9]{6}$/.test(mfaCode)) ||
-    (action === 'delete' && confirmation !== 'DELETE');
+    action === null || blockedFor(action);
 
   function selectAction(next: Action) {
     if (
@@ -302,12 +314,7 @@ function DataManagementContent({
       AppState.currentState !== 'active'
     ) return;
 
-    if (next === 'delete' && !canDelete) return;
-
-    if (
-      next === 'export' &&
-      Platform.OS !== 'android'
-    ) return;
+    if (!actionAllowed(next)) return;
 
     resetFields();
     setError('');
@@ -319,26 +326,9 @@ function DataManagementContent({
     if (
       !current() ||
       locked.current ||
-      submitBlocked ||
       !action ||
+      blockedFor(action) ||
       AppState.currentState !== 'active'
-    ) return;
-
-    if (mode !== 'password' && mode !== 'google') {
-      return;
-    }
-
-    if (
-      action === 'delete' &&
-      (!canDelete || confirmation !== 'DELETE')
-    ) {
-      setError('Type DELETE to confirm account deletion.');
-      return;
-    }
-
-    if (
-      action === 'export' &&
-      Platform.OS !== 'android'
     ) return;
 
     const operationRevision = revision.current.value;
@@ -401,7 +391,7 @@ function DataManagementContent({
           data,
           epoch,
           viewCurrent,
-          user?.id ?? '',
+          ownerId,
         );
 
         if (!viewCurrent()) return;
@@ -637,11 +627,11 @@ function DataManagementContent({
 
           <Pressable
             accessibilityRole="button"
-            disabled={formBlocked || Platform.OS !== 'android'}
+            disabled={formBlocked || !actionAllowed('export')}
             style={[
               styles.button,
-              (formBlocked || Platform.OS !== 'android') &&
-                styles.disabled,
+              (formBlocked || !actionAllowed('export')) &&
+                styles.disabled
             ]}
             onPress={() => selectAction('export')}
           >
@@ -666,10 +656,11 @@ function DataManagementContent({
 
           <Pressable
             accessibilityRole="button"
-            disabled={formBlocked || !canDelete}
+            disabled={formBlocked || !actionAllowed('delete')}
             style={[
               styles.deleteButton,
-              (formBlocked || !canDelete) && styles.disabled,
+              (formBlocked || !actionAllowed('delete')) &&
+                styles.disabled
             ]}
             onPress={() => selectAction('delete')}
           >

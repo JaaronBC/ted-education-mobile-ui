@@ -56,3 +56,6 @@ example
 *-backup-*/
 .coverage-final-backup/
 tsconfig.before-demo-fix.json
+
+# Generated test coverage
+/coverage/

@@ -118,5 +118,5 @@ test('Expo fingerprint resolves secure minimatch', () => {
     fs.readFileSync(packagePath, 'utf8')
   );
 
-  assert.equal(manifest.version, '11.0.9');
+  assert.equal(manifest.version, '11.0.12');
 });

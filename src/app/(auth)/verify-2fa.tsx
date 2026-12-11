@@ -18,7 +18,6 @@ export default function Verify2FAScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const verify = async () => {
-    if (!pendingMfa) { router.replace('/(auth)/login'); return; }
     setBusy(true); setError('');
     try {
       const next = await completeMfa(code.trim());
