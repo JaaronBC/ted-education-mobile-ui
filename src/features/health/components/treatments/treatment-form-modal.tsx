@@ -154,10 +154,6 @@ export default function TreatmentFormModal({
   }
 
   function handleSelectTreatment(definitionId: string | null) {
-    if (mode === "end") {
-      return;
-    }
-
     if (!definitionId) {
       setValues((current) => ({
         ...current,
@@ -295,6 +291,7 @@ export default function TreatmentFormModal({
         ?.label || "Select status"
     : "Select status";
 
+  // End mode omits the selector, so selection changes cannot occur there.
   const disableSelector = mode === "end";
   const showEndDate =
     values.status === "completed" || values.status === "discontinued";

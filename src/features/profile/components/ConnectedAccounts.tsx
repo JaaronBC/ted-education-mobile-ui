@@ -275,7 +275,7 @@ function ConnectionsContent({
     setError('');
 
     try {
-      let idToken: string | undefined;
+      let execute: (token: string) => Promise<unknown>;
 
       if (action === 'link') {
         if (Platform.OS === 'web') {
@@ -305,13 +305,38 @@ function ConnectionsContent({
           return;
         }
 
-        idToken = response.data.idToken ?? undefined;
+        const idToken = response.data.idToken ?? undefined;
 
         if (!idToken) {
           throw new Error(
             'Google did not return an ID token.',
           );
         }
+
+        execute = token => connectedAccountsApi.linkGoogle(
+          token,
+          idToken,
+          password,
+          mfaCode || undefined,
+        );
+
+      } else if (action === 'set-password') {
+
+        execute = token => googleActionApi.setPassword(
+          token,
+          password,
+          verification.getProof(
+            mfaEnabled ? mfaCode : undefined,
+          ),
+        );
+
+      } else {
+
+        execute = token => connectedAccountsApi.unlinkGoogle(
+          token,
+          password,
+          mfaCode || undefined,
+        );
       }
 
       const token = await getToken();
@@ -326,32 +351,7 @@ function ConnectionsContent({
         return;
       }
 
-      if (action === 'link' && idToken) {
-        await connectedAccountsApi.linkGoogle(
-          token,
-          idToken,
-          password,
-          mfaCode || undefined,
-        );
-      } else if (action === 'set-password') {
-        const proof = verification.getProof(
-          mfaEnabled ? mfaCode : undefined,
-        );
-
-        await googleActionApi.setPassword(
-          token,
-          password,
-          proof,
-        );
-      } else if (action === 'unlink') {
-        await connectedAccountsApi.unlinkGoogle(
-          token,
-          password,
-          mfaCode || undefined,
-        );
-      } else {
-        throw new Error('Google identity is missing.');
-      }
+      await execute(token);
 
       if (epoch !== sessionGeneration()) return;
 
@@ -606,7 +606,7 @@ function ConnectionsContent({
 
       <Pressable
         accessibilityRole="button"
-        disabled={formBlocked}
+        disabled={busy || verification.busy || loading}
         style={styles.secondaryButton}
         onPress={() => {
           cancel();

@@ -172,14 +172,12 @@ export default function TreatmentsScreen() {
       return;
     }
 
-    if (!selectedTreatmentId) {
-      closeAllModals();
-      return;
-    }
+    // Edit forms are opened only from a selected treatment's detail view.
+    const treatmentId = selectedTreatmentId!;
 
     setTreatments((current) =>
       current.map((item) => {
-        if (item.id !== selectedTreatmentId) {
+        if (item.id !== treatmentId) {
           return item;
         }
 
@@ -203,15 +201,13 @@ export default function TreatmentsScreen() {
   }
 
   function saveNote(value: { date: string; notes: string }) {
-    if (!selectedTreatmentId) {
-      closeAllModals();
-      return;
-    }
+    // Note editors are rendered only while their treatment is selected.
+    const treatmentId = selectedTreatmentId!;
 
     if (noteMode === "create") {
       const nextNote: TreatmentNote = {
         id: `tn-${Date.now()}`,
-        patientTreatmentId: selectedTreatmentId,
+        patientTreatmentId: treatmentId,
         date: value.date,
         notes: value.notes,
       };
@@ -221,14 +217,11 @@ export default function TreatmentsScreen() {
       return;
     }
 
-    if (!selectedNoteId) {
-      closeAllModals();
-      return;
-    }
+    const noteId = selectedNoteId!;
 
     setTreatmentNotes((current) =>
       current.map((note) => {
-        if (note.id !== selectedNoteId) {
+        if (note.id !== noteId) {
           return note;
         }
 

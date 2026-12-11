@@ -84,6 +84,8 @@ function serialize<T>(
   return task;
 }
 
+// Terminal transitions increment generation before setting `terminating`,
+// so continuations that pass this assertion already have the full fence.
 function assertEpoch(epoch: number) {
   if (epoch !== generation) {
     throw new Error('Session changed.');
@@ -244,29 +246,21 @@ async function readOrMigrate():
   return legacy;
 }
 
-async function readSession(
-  allowTerminating = false,
-): Promise<PersistedSession | null> {
-  if (terminating && !allowTerminating) {
+async function readSession(): Promise<PersistedSession | null> {
+  if (terminating) {
     return null;
   }
 
   const epoch = generation;
 
   return serialize(async () => {
-    if (
-      epoch !== generation ||
-      (terminating && !allowTerminating)
-    ) {
+    if (epoch !== generation) {
       return null;
     }
 
     const record = await readOrMigrate();
 
-    if (
-      epoch !== generation ||
-      (terminating && !allowTerminating)
-    ) {
+    if (epoch !== generation) {
       return null;
     }
 
@@ -344,15 +338,13 @@ export function establishSession(
 export async function storeSession(
   value: StoredSession,
 ): Promise<number> {
+  if (terminating) {
+    throw new Error('Session changed.');
+  }
   const epoch = generation;
 
   return serialize(async () => {
     assertEpoch(epoch);
-
-    if (terminating) {
-      throw new Error('Session changed.');
-    }
-
     try {
       const record = createRecord(value);
 
@@ -362,10 +354,6 @@ export async function storeSession(
       );
 
       assertEpoch(epoch);
-
-      if (terminating) {
-        throw new Error('Session changed.');
-      }
 
       return record.expiresAt;
     } catch (error) {
@@ -440,11 +428,9 @@ export async function refreshAccessToken():
         },
       );
 
+      // Every asynchronous termination advances generation, so this is the
+      // complete stale-session fence at the fetch boundary.
       assertEpoch(epoch);
-
-      if (terminating) {
-        throw new Error('Session changed.');
-      }
 
       if (response.status === 401) {
         await clearSessionTokens();
@@ -462,10 +448,6 @@ export async function refreshAccessToken():
         (await response.json()) as StoredSession;
 
       assertEpoch(epoch);
-
-      if (terminating) {
-        throw new Error('Session changed.');
-      }
 
       await storeSession(next);
 
