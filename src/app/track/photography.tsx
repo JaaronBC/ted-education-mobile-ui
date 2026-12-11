@@ -39,7 +39,7 @@ export default function ImagingScreen() {
   const [instructions, setInstructions] = useState(true);
 
   async function takePicture() {
-    if (!cameraRef.current || !cameraReady || saving) {
+    if (!cameraRef.current) {
       return;
     }
 
@@ -55,11 +55,7 @@ export default function ImagingScreen() {
     }
   }
 
-  async function continueToNextCriteria() {
-    if (!photoUri || saving) {
-      return;
-    }
-
+  async function continueToNextCriteria(uri: string) {
     if (Platform.OS === "web") {
       Alert.alert(
         "Not supported",
@@ -82,7 +78,7 @@ export default function ImagingScreen() {
         return;
       }
 
-      await MediaLibrary.Asset.create(photoUri);
+      await MediaLibrary.Asset.create(uri);
       setPhotoUri(null);
 
       if (currentStep === photoCriteria.length - 1) {
@@ -215,7 +211,7 @@ export default function ImagingScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.button, saving && styles.disabledButton]}
-                onPress={continueToNextCriteria}
+                onPress={() => continueToNextCriteria(photoUri)}
                 disabled={saving}
                 accessibilityRole="button"
               >

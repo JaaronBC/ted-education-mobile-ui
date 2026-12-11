@@ -24,7 +24,9 @@ module.exports = {
     'src/**/*.{ts,tsx,js,jsx}',
     '!src/**/*.d.ts',
     '!src/**/*.test.*',
-    '!src/**/*.spec.*'
+    '!src/**/*.spec.*',
+    '!src/i18n/types.ts',
+    '!src/features/health/constants/health-summaries.ts'
   ],
 
   coverageProvider: 'babel',

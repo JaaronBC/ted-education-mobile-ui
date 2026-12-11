@@ -79,14 +79,12 @@ export default function QuizScreen() {
     setSelectedAnswer(answer);
   };
 
-  const handleSubmit = async () => {
-    if (selectedAnswer === null || isSaving) return;
-
+  const handleSubmit = async (selectedValue: string) => {
     const answer = {
       component: questions[currentQuestion].component,
       question: questions[currentQuestion].question,
-      answer: selectedAnswer,
-      points: selectedAnswer === questions[currentQuestion].value ? 1 : 0,
+      answer: selectedValue,
+      points: selectedValue === questions[currentQuestion].value ? 1 : 0,
     };
     const nextScore = score + answer.points;
     const nextAnswers = [...userAnswers, answer];
@@ -123,6 +121,12 @@ export default function QuizScreen() {
     }
   };
 
+  const submit =
+    selectedAnswer === null || isSaving
+      ? undefined
+      : () => handleSubmit(selectedAnswer);
+  const submitDisabled = submit === undefined;
+
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: false }} />
@@ -149,10 +153,10 @@ export default function QuizScreen() {
         <Pressable
           style={[
             styles.submitButton,
-            (!selectedAnswer || isSaving) && styles.disabledButton
+            submitDisabled && styles.disabledButton
           ]}
-          onPress={handleSubmit}
-          disabled={!selectedAnswer || isSaving}
+          onPress={submit}
+          disabled={submitDisabled}
         >
           <Text style={styles.submitButtonText}>
             {isSaving
