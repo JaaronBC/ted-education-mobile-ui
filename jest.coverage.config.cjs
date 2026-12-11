@@ -17,7 +17,7 @@ module.exports = {
   },
 
   transformIgnorePatterns: [
-    'node_modules/(?!(?:(jest-)?react-native|@react-native|expo|@expo|@react-navigation|react-navigation|nativewind|react-native-css-interop|lucide-react-native|escape-string-regexp|query-string|decode-uri-component|split-on-first|filter-obj))'
+    'node_modules/(?!(?:(jest-)?react-native|@react-native|expo|@expo|@react-navigation|react-navigation|nativewind|react-native-css-interop|lucide-react-native|escape-string-regexp|query-string|decode-uri-component|split-on-first|filter-obj|css-what|css-select|domhandler|domutils|domelementtype|dom-serializer|entities|boolbase|nth-check))'
   ],
 
   collectCoverageFrom: [
