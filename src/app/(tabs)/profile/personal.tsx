@@ -48,6 +48,7 @@ function PersonalInformationForm({ user }: { user: Account }) {
   const [name, setName] = useState(user.fullName);
   const [gender, setGender] = useState<Account['gender']>(user.gender);
   const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const [status, setStatus] = useState<'idle' | 'saved' | 'error'>('idle');
   const [error, setError] = useState('');
 
@@ -81,7 +82,7 @@ function PersonalInformationForm({ user }: { user: Account }) {
     gender !== user.gender;
 
   async function save() {
-    if (saving || !changed) return;
+    if (saveLock.current || !changed) return;
 
     if (normalized.length < 2 || normalized.length > 120) {
       setStatus('error');
@@ -89,6 +90,7 @@ function PersonalInformationForm({ user }: { user: Account }) {
       return;
     }
 
+    saveLock.current = true;
     setSaving(true);
     setStatus('idle');
     setError('');
@@ -110,6 +112,7 @@ function PersonalInformationForm({ user }: { user: Account }) {
       );
       setStatus('error');
     } finally {
+      saveLock.current = false;
       setSaving(false);
     }
   }

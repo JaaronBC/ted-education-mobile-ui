@@ -56,6 +56,19 @@ type MedicationFormErrors = {
   customInstructions?: string;
 };
 
+const frequencyLabels = Object.fromEntries(
+  frequencyOptions.map(option => [option.id, option.label])
+) as Record<FrequencyOptionId, string>;
+
+function supportsReminders(frequency: FrequencyOptionId): boolean {
+  return [
+    "once-daily",
+    "twice-daily",
+    "three-daily",
+    "weekly",
+  ].includes(frequency);
+}
+
 function inferFrequency(schedule: MedicationSchedule): FrequencyOptionId {
   if (schedule.type === "daily") {
     if (schedule.times.length <= 1) {
@@ -117,11 +130,7 @@ function createInitialValues(
     dailyTimes:
       initialMedication.schedule.type === "daily"
         ? [...initialMedication.schedule.times]
-        : inferredFrequency === "once-daily"
-          ? ["08:00"]
-          : inferredFrequency === "twice-daily"
-            ? ["08:00", "18:00"]
-            : ["08:00", "13:00", "18:00"],
+        : ["08:00", "13:00", "18:00"],
     weeklyDay:
       initialMedication.schedule.type === "weekly"
         ? String(initialMedication.schedule.days[0] ?? 1)
@@ -186,11 +195,7 @@ export default function MedicationFormModal({
     );
   }, [values.selectedMedicationId, medicationDefinitions]);
 
-  const remindersSupported =
-    values.frequency === "once-daily" ||
-    values.frequency === "twice-daily" ||
-    values.frequency === "three-daily" ||
-    values.frequency === "weekly";
+  const remindersSupported = supportsReminders(values.frequency);
 
   function update<K extends keyof MedicationFormValues>(
     key: K,
@@ -365,9 +370,7 @@ export default function MedicationFormModal({
     onSave(nextMedication);
   }
 
-  const frequencyLabel =
-    frequencyOptions.find((option) => option.id === values.frequency)?.label ??
-    "Select frequency";
+  const frequencyLabel = frequencyLabels[values.frequency];
 
   const weekdayLabel =
     weekdayOptions.find((option) => String(option.id) === values.weeklyDay)
@@ -606,12 +609,16 @@ export default function MedicationFormModal({
                   styles.dropdown,
                   !remindersSupported && styles.dropdownDisabled,
                 ]}
+                disabled={!remindersSupported}
                 onPress={() => {
-                  if (!remindersSupported) {
-                    return;
-                  }
-
-                  update("remindersEnabled", !values.remindersEnabled);
+                  setValues(current =>
+                    supportsReminders(current.frequency)
+                      ? {
+                          ...current,
+                          remindersEnabled: !current.remindersEnabled,
+                        }
+                      : current
+                  );
                 }}
                 accessibilityRole="switch"
                 accessibilityState={{

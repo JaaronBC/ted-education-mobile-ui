@@ -43,8 +43,20 @@ jobs:
       - name: Production dependency audit
         run: npm audit --omit=dev
 
-      - name: TypeScript, lint, tests and Android bundle
-        run: npm run check
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Script and dependency regression tests
+        run: npm test
+
+      - name: Strict frontend test coverage
+        run: npm run test:cov
+
+      - name: Android bundle
+        run: npm run build
 
       - name: Expo Doctor
         run: npx --yes expo-doctor

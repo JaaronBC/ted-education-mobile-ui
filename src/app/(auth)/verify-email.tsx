@@ -167,11 +167,8 @@ export default function VerifyEmailScreen() {
             </Text>
           ) : null}
 
-          {message ? (
-            <Text style={styles.subtitle}>
-              {message}
-            </Text>
-          ) : null}
+          {/* Message is initialized and updated only with non-empty copy. */}
+          <Text style={styles.subtitle}>{message}</Text>
 
           <Pressable
             style={styles.button}

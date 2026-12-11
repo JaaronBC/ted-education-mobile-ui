@@ -1,6 +1,12 @@
 import { AccessibleInput } from '@/components/ui/AccessibleInput';
 import { useLanguage as useLocale12 , useLanguage as useLocale10 } from '@/i18n/LanguageContext';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { ActivityIndicator, AppState, Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -35,6 +41,23 @@ function emptySensitive(
     code: '',
   };
 }
+export function mergeSensitiveState(
+  previous: SensitiveState | null,
+  owner: string,
+  epoch: number,
+  currentEpoch: number,
+  patch: Partial<Omit<SensitiveState, 'owner' | 'epoch'>>,
+): SensitiveState | null {
+  if (epoch !== currentEpoch) return previous;
+
+  const base =
+    previous?.owner === owner && previous.epoch === epoch
+      ? previous
+      : emptySensitive(owner, epoch);
+
+  return { ...base, ...patch };
+}
+
 export default function SecurityScreen() {
   const { t: t12 } = useLocale12();
 
@@ -78,6 +101,26 @@ export default function SecurityScreen() {
   const recoveryCodes = ownedSensitive?.recoveryCodes ?? [];
   const recoveryTotp = ownedSensitive?.recoveryTotp ?? '';
   const code = ownedSensitive?.code ?? '';
+  const hasRecoveryCodes = recoveryCodes.length > 0;
+
+  const liveMfa = useRef({
+    status: mfaStatus,
+    setup,
+    hasRecoveryCodes,
+  });
+
+  useLayoutEffect(() => {
+    liveMfa.current = {
+      status: mfaStatus,
+      setup,
+      hasRecoveryCodes,
+    };
+  }, [mfaStatus, setup, hasRecoveryCodes]);
+
+  const securityButtonStyle = [
+    styles.button,
+    { opacity: busy ? 0.6 : 1 },
+  ];
 
   function updateSensitive(
     patch: Partial<Omit<SensitiveState, 'owner' | 'epoch'>>,
@@ -91,19 +134,15 @@ export default function SecurityScreen() {
       epoch !== sessionGeneration()
     ) return;
 
-    setSensitive(previous => {
-      if (epoch !== sessionGeneration()) {
-        return previous;
-      }
-
-      const base =
-        previous?.owner === accountId &&
-        previous.epoch === epoch
-          ? previous
-          : emptySensitive(accountId, epoch);
-
-      return { ...base, ...patch };
-    });
+    setSensitive(previous =>
+      mergeSensitiveState(
+        previous,
+        accountId,
+        epoch,
+        sessionGeneration(),
+        patch,
+      )
+    );
   }
 
   const setSetup = (value: Setup | null) =>
@@ -241,6 +280,9 @@ export default function SecurityScreen() {
       setMfaStatus('loading');
       setStatusError('');
       setBusy(false);
+
+      // Refresh even when React batches busy=true and busy=false.
+      setStatusReload(value => value + 1);
     }
   }
 
@@ -307,7 +349,10 @@ export default function SecurityScreen() {
   ]);
 
   async function beginSetup() {
-    if (mfaStatus !== 'disabled') return;
+    if (
+      liveMfa.current.status !== 'disabled' ||
+      liveMfa.current.setup
+    ) return;
 
     const operation = startOperation();
 
@@ -339,8 +384,11 @@ export default function SecurityScreen() {
     }
   }
 
-  async function enable() {
-    if (mfaStatus !== 'disabled' || !setup) return;
+  async function enable(expectedSetup: Setup) {
+    if (
+      liveMfa.current.status !== 'disabled' ||
+      liveMfa.current.setup !== expectedSetup
+    ) return;
 
     const otp = code.trim();
 
@@ -395,8 +443,8 @@ export default function SecurityScreen() {
 
   async function regenerateRecoveryCodes() {
     if (
-      mfaStatus !== 'enabled' ||
-      recoveryCodes.length > 0
+      liveMfa.current.status !== 'enabled' ||
+      liveMfa.current.hasRecoveryCodes
     ) return;
 
     const otp = recoveryTotp.trim();
@@ -443,8 +491,8 @@ export default function SecurityScreen() {
 
   async function disable() {
     if (
-      mfaStatus !== 'enabled' ||
-      recoveryCodes.length > 0
+      liveMfa.current.status !== 'enabled' ||
+      liveMfa.current.hasRecoveryCodes
     ) return;
 
     const otp = code.trim();
@@ -543,10 +591,7 @@ export default function SecurityScreen() {
             <Pressable
               accessibilityRole="button"
               disabled={busy}
-              style={[
-                styles.button,
-                { opacity: busy ? 0.6 : 1 }
-              ]}
+              style={securityButtonStyle}
               onPress={() => {
                 setMfaStatus('loading');
                 setStatusError('');
@@ -567,7 +612,7 @@ export default function SecurityScreen() {
           </View>
         ) : null}
         {mfaStatus === 'disabled' && !setup && (
-          <Pressable accessibilityRole="button" accessibilityState={{disabled: Boolean(busy)}} style={styles.button} disabled={busy} onPress={() => { void beginSetup(); }}>
+          <Pressable accessibilityRole="button" accessibilityState={{disabled: Boolean(busy)}} style={securityButtonStyle} disabled={busy} onPress={() => { void beginSetup(); }}>
             <Text style={styles.buttonText}>{busy ? tr10("Loading...") : tr10("Enable two-factor authentication")}</Text>
           </Pressable>
         )}
@@ -579,7 +624,7 @@ export default function SecurityScreen() {
             <Text selectable style={styles.secret}>{setup.secret}</Text>
             <Text style={styles.heading}>{t12("2. Enter the current 6-digit code")}</Text>
             <AccessibleInput labelKey="6-digit authenticator code" style={styles.input} value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} placeholder="123456" />
-            <Pressable accessibilityRole="button" accessibilityState={{disabled: Boolean(busy)}} disabled={busy} style={styles.button} onPress={() => { void enable(); }}><Text style={styles.buttonText}>{tr10("Confirm & enable")}</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityState={{disabled: Boolean(busy)}} disabled={busy} style={styles.button} onPress={() => { void enable(setup); }}><Text style={styles.buttonText}>{tr10("Confirm & enable")}</Text></Pressable>
             <Pressable accessibilityRole="button" accessibilityState={{disabled: Boolean(busy)}} disabled={busy} onPress={() => { setSetup(null); setCode(''); }}><Text style={styles.link}>{tr10("Cancel setup")}</Text></Pressable>
           </View>
         )}

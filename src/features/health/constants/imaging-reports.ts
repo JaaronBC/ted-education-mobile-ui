@@ -11,21 +11,27 @@ export type ImagingReport = {
 export type ImagingSortOrder = "newest" | "oldest";
 
 export function isValidImagingDate(value: string): boolean {
-  const timestamp = new Date(value).getTime();
-  return Number.isFinite(timestamp);
+  // Strict calendar validation
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const parsed = new Date(value + "T00:00:00.000Z");
+
+  return Number.isFinite(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === value;
 }
 
 export function formatImagingDate(value: string): string {
-  const parsed = new Date(value);
-
-  if (Number.isNaN(parsed.getTime())) {
+  if (!isValidImagingDate(value)) {
     return value;
   }
 
-  return parsed.toLocaleDateString(undefined, {
+  return new Date(value).toLocaleDateString(undefined, {
     year: "numeric",
     month: "short",
     day: "numeric",
+    timeZone: "UTC",
   });
 }
 
