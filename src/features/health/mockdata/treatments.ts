@@ -1,6 +1,7 @@
 import type {
-  PatientTreatment,
-  TreatmentNote,
+  HistoricalTreatmentNote,
+  HistoricalTreatmentRecord,
+  TreatmentTypeResponse,
 } from "@/features/health/constants/treatments";
 
 function toLocalDateKey(date: Date): string {
@@ -17,7 +18,6 @@ function addDays(base: Date, delta: number): Date {
 }
 
 const now = new Date();
-const fiveDaysAgo = toLocalDateKey(addDays(now, -5));
 const threeWeeksAgo = toLocalDateKey(addDays(now, -21));
 const twoMonthsAgo = toLocalDateKey(addDays(now, -60));
 const threeMonthsAgo = toLocalDateKey(addDays(now, -90));
@@ -26,98 +26,142 @@ const sixMonthsAgo = toLocalDateKey(addDays(now, -180));
 const eightMonthsAgo = toLocalDateKey(addDays(now, -240));
 const tenMonthsAgo = toLocalDateKey(addDays(now, -300));
 const oneYearAgo = toLocalDateKey(addDays(now, -365));
-const inTwoWeeks = toLocalDateKey(addDays(now, 14));
 
-export const mockPatientTreatments: PatientTreatment[] = [
+export const mockPatientTreatments: HistoricalTreatmentRecord[] = [
   {
     id: "pt-tepezza-current",
-    treatmentId: "teprotumumab",
-    name: "Teprotumumab",
-    startDate: threeWeeksAgo,
-    expectedEndDate: inTwoWeeks,
+    treatmentTypeId: "teprotumumab",
+    startedOn: threeWeeksAgo,
+    sideEffectNotes: "Temporary muscle cramps after infusion days.",
     status: "ongoing",
   },
   {
     id: "pt-oral-steroids-current",
-    treatmentId: "oral-steroids",
-    name: "Oral steroids",
-    startDate: fiveDaysAgo,
+    treatmentTypeId: "oral-steroids",
+    treatmentWeek: 3,
+    startingDose: 40,
+    currentDose: 20,
+    doseUnit: "mg",
+    sideEffectNotes: "Insomnia during tapering weeks.",
     status: "ongoing",
   },
   {
     id: "pt-iv-steroids-completed",
-    treatmentId: "iv-steroids",
-    name: "IV steroids",
-    startDate: fourMonthsAgo,
-    endDate: threeMonthsAgo,
+    treatmentTypeId: "iv-steroids",
+    treatmentWeek: 12,
+    startingDose: 500,
+    currentDose: 0,
+    doseUnit: "mg",
+    sideEffectNotes: "Jittery feelings after infusions.",
     status: "completed",
+    startedOn: fourMonthsAgo,
+    endedOn: threeMonthsAgo,
   },
   {
     id: "pt-radioactive-iodine-discontinued",
-    treatmentId: "radioactive-iodine",
-    name: "Radioactive Iodine",
-    startDate: tenMonthsAgo,
-    endDate: eightMonthsAgo,
+    treatmentTypeId: "radioactive-iodine",
+    startedOn: tenMonthsAgo,
+    endedOn: eightMonthsAgo,
+    notes: "Stopped after discussing side effects with care team.",
     status: "discontinued",
   },
   {
     id: "pt-tepezza-old-course",
-    treatmentId: "teprotumumab",
-    name: "Teprotumumab",
-    startDate: oneYearAgo,
-    endDate: sixMonthsAgo,
+    treatmentTypeId: "teprotumumab",
+    treatmentsCompleted: 8,
+    lastTreatmentOn: sixMonthsAgo,
+    sideEffectNotes: "Eye dryness persisted after course completion.",
+    status: "completed",
+    startedOn: oneYearAgo,
+    endedOn: sixMonthsAgo,
+  },
+  {
+    id: "pt-orbital-radiation-completed",
+    treatmentTypeId: "orbital-radiation",
+    startedOn: twoMonthsAgo,
+    endedOn: threeWeeksAgo,
+    sideEffectNotes: "Dry eye symptoms tapered after completion.",
     status: "completed",
   },
   {
-    id: "pt-custom-no-notes",
-    name: "Occupational vision therapy",
-    startDate: twoMonthsAgo,
-    endDate: threeWeeksAgo,
-    status: "completed",
+    id: "pt-eyelid-surgery-ongoing",
+    treatmentTypeId: "other-eyelid-surgeries",
+    startedOn: oneYearAgo,
+    surgeonName: "Dr. Synthetic",
+    otherSurgeryName: "Occupational vision therapy",
+    notes: "Follow-up visits scheduled biweekly.",
+    status: "ongoing",
   },
 ];
 
-export const mockTreatmentNotes: TreatmentNote[] = [
+export const mockTreatmentNotes: HistoricalTreatmentNote[] = [
   {
     id: "note-tepezza-current-1",
-    patientTreatmentId: "pt-tepezza-current",
-    date: toLocalDateKey(addDays(now, -16)),
-    notes: "Mild pressure sensation around the eyes after infusion day.",
+    patientTreatmentRecordId: "pt-tepezza-current",
+    notedOn: toLocalDateKey(addDays(now, -16)),
+    kind: "side-effect",
+    text: "Mild pressure sensation around the eyes after infusion day.",
   },
   {
     id: "note-tepezza-current-2",
-    patientTreatmentId: "pt-tepezza-current",
-    date: toLocalDateKey(addDays(now, -10)),
-    notes: "Noticed occasional muscle cramps in the evening.",
+    patientTreatmentRecordId: "pt-tepezza-current",
+    notedOn: toLocalDateKey(addDays(now, -10)),
+    kind: "side-effect",
+    text: "Noticed occasional muscle cramps in the evening.",
   },
   {
     id: "note-oral-current-1",
-    patientTreatmentId: "pt-oral-steroids-current",
-    date: toLocalDateKey(addDays(now, -2)),
-    notes: "Difficulty sleeping on the first two nights.",
+    patientTreatmentRecordId: "pt-oral-steroids-current",
+    notedOn: toLocalDateKey(addDays(now, -2)),
+    kind: "side-effect",
+    text: "Difficulty sleeping on the first two nights.",
   },
   {
     id: "note-iv-completed-1",
-    patientTreatmentId: "pt-iv-steroids-completed",
-    date: toLocalDateKey(addDays(now, -110)),
-    notes: "Felt jittery after treatment sessions.",
+    patientTreatmentRecordId: "pt-iv-steroids-completed",
+    notedOn: toLocalDateKey(addDays(now, -110)),
+    kind: "side-effect",
+    text: "Felt jittery after treatment sessions.",
   },
   {
     id: "note-iv-completed-2",
-    patientTreatmentId: "pt-iv-steroids-completed",
-    date: toLocalDateKey(addDays(now, -95)),
-    notes: "Symptoms settled a few days after the final session.",
+    patientTreatmentRecordId: "pt-iv-steroids-completed",
+    notedOn: toLocalDateKey(addDays(now, -95)),
+    kind: "general",
+    text: "Symptoms settled a few days after the final session.",
   },
   {
     id: "note-radioactive-discontinued-1",
-    patientTreatmentId: "pt-radioactive-iodine-discontinued",
-    date: toLocalDateKey(addDays(now, -220)),
-    notes: "Stopped after discussing side effects with care team.",
+    patientTreatmentRecordId: "pt-radioactive-iodine-discontinued",
+    notedOn: toLocalDateKey(addDays(now, -220)),
+    kind: "general",
+    text: "Stopped after discussing side effects with care team.",
   },
   {
     id: "note-tepezza-old-course-post-end",
-    patientTreatmentId: "pt-tepezza-old-course",
-    date: toLocalDateKey(addDays(now, -170)),
-    notes: "Eye dryness continued for a few weeks after treatment ended.",
+    patientTreatmentRecordId: "pt-tepezza-old-course",
+    notedOn: toLocalDateKey(addDays(now, -170)),
+    kind: "side-effect",
+    text: "Eye dryness continued for a few weeks after treatment ended.",
+  },
+  {
+    id: "note-eyelid-surgery-general-1",
+    patientTreatmentRecordId: "pt-eyelid-surgery-ongoing",
+    notedOn: toLocalDateKey(addDays(now, -8)),
+    kind: "general",
+    text: "Vision therapy visits remain stable and well tolerated.",
+  },
+];
+
+export const mockTreatmentTypeResponses: TreatmentTypeResponse[] = [
+  {
+    treatmentTypeId: "teprotumumab",
+    answer: "yes",
+    updatedOn: threeWeeksAgo,
+  },
+  {
+    treatmentTypeId: "orbital-radiation",
+    answer: "no",
+    updatedOn: eightMonthsAgo,
   },
 ];

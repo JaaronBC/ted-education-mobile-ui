@@ -46,22 +46,6 @@ export type TreatmentStatus = "ongoing" | "completed" | "discontinued";
 
 export type CalendarDate = string;
 
-export type PatientTreatment = {
-  id: string;
-  treatmentId?: string;
-  name: string;
-  startDate: string;
-  endDate?: string;
-  expectedEndDate?: string;
-  status: TreatmentStatus;
-};
-
-export type TreatmentNote = {
-  id: string;
-  patientTreatmentId: string;
-  date: string;
-  notes: string;
-};
 
 export type TreatmentNoteKind = "general" | "side-effect";
 

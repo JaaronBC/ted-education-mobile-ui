@@ -106,6 +106,19 @@ test("rejects incompatible fields for treatment structure", () => {
   );
 });
 
+test("rejects endedOn for event-date-notes even when status is completed", () => {
+  const issues = validateHistoricalTreatmentRecordDraft({
+    treatmentTypeId: "radioactive-iodine",
+    status: "completed",
+    startedOn: "2026-01-01",
+    endedOn: "2026-01-02",
+  });
+
+  expect(issues).toEqual(
+    expect.arrayContaining([expect.objectContaining({ field: "endedOn" })]),
+  );
+});
+
 test("rejects otherSurgeryName for non-other surgery types", () => {
   const issues = validateHistoricalTreatmentRecordDraft({
     treatmentTypeId: "strabismus-surgery",

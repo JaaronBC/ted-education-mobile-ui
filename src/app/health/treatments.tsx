@@ -1,4 +1,4 @@
-import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
+import { useLanguage as useLocale10 } from "@/i18n/LanguageContext";
 import { useMemo, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import TreatmentCard from "@/features/health/components/treatments/treatment-card";
@@ -12,14 +12,26 @@ import AppButton from "@/components/ui/app-button";
 import AppCard from "@/components/ui/app-card";
 import ScreenContainer from "@/components/ui/screen-container";
 import {
+  getTreatmentDefinitionById,
   treatmentDefinitions,
-  type PatientTreatment,
-  type TreatmentNote,
+  type HistoricalTreatmentRecord,
+  type HistoricalTreatmentNote,
 } from "@/features/health/constants/treatments";
 import { theme } from "@/constants/theme";
-import { useHealthCollection, useHealthWorkspace } from "@/features/health/storage/HealthWorkspace";
+import {
+  useHealthCollection,
+  useHealthWorkspace,
+} from "@/features/health/storage/HealthWorkspace";
 import { newHealthId } from "@/features/health/storage/healthRepository";
 import { AppText as Text } from "@/components/ui/AppText";
+import {
+  createHistoricalTreatmentRecord,
+  createTreatmentNote,
+  deleteTreatmentNote,
+  deleteTreatmentRecord,
+  updateHistoricalTreatmentRecord,
+  updateTreatmentNote,
+} from "@/features/health/utils/treatmentMutations";
 
 type TreatmentsView = "current" | "history";
 type ActiveModal = "none" | "form" | "details" | "note";
@@ -29,11 +41,22 @@ function sortByDateDescending(left: string, right: string): number {
   return right.localeCompare(left);
 }
 
+function todayDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function safeTreatmentName(treatmentTypeId: string): string {
+  return getTreatmentDefinitionById(treatmentTypeId as never).name;
+}
+
 export default function TreatmentsScreen() {
   const { t: tr10 } = useLocale10();
 
-  const [treatments, setTreatments] = useHealthCollection("treatments");
-  const [treatmentNotes, setTreatmentNotes] = useHealthCollection("notes");
+  const [treatments] = useHealthCollection("treatments");
+  const [treatmentNotes] = useHealthCollection("notes");
+  const [treatmentTypeResponses] = useHealthCollection(
+    "treatmentTypeResponses",
+  );
   const { update } = useHealthWorkspace();
   const [selectedView, setSelectedView] = useState<TreatmentsView>("current");
 
@@ -50,7 +73,10 @@ export default function TreatmentsScreen() {
     return treatments
       .filter((item) => item.status === "ongoing")
       .sort((left, right) =>
-        sortByDateDescending(left.startDate, right.startDate),
+        sortByDateDescending(
+          left.startedOn ?? left.lastTreatmentOn ?? "",
+          right.startedOn ?? right.lastTreatmentOn ?? "",
+        ),
       );
   }, [treatments]);
 
@@ -58,13 +84,15 @@ export default function TreatmentsScreen() {
     return treatments
       .filter((item) => item.status !== "ongoing")
       .sort((left, right) => {
-        const leftDate = left.endDate || left.startDate;
-        const rightDate = right.endDate || right.startDate;
+        const leftDate =
+          left.endedOn || left.startedOn || left.lastTreatmentOn || "";
+        const rightDate =
+          right.endedOn || right.startedOn || right.lastTreatmentOn || "";
         return sortByDateDescending(leftDate, rightDate);
       });
   }, [treatments]);
 
-  const selectedTreatment = useMemo(() => {
+  const selectedTreatment = useMemo<HistoricalTreatmentRecord | null>(() => {
     if (!selectedTreatmentId) {
       return null;
     }
@@ -72,13 +100,13 @@ export default function TreatmentsScreen() {
     return treatments.find((item) => item.id === selectedTreatmentId) ?? null;
   }, [selectedTreatmentId, treatments]);
 
-  const selectedTreatmentNotes = useMemo(() => {
+  const selectedTreatmentNotes = useMemo<HistoricalTreatmentNote[]>(() => {
     if (!selectedTreatmentId) {
       return [];
     }
 
     return treatmentNotes.filter(
-      (note) => note.patientTreatmentId === selectedTreatmentId,
+      (note) => note.patientTreatmentRecordId === selectedTreatmentId,
     );
   }, [selectedTreatmentId, treatmentNotes]);
 
@@ -87,12 +115,14 @@ export default function TreatmentsScreen() {
       return null;
     }
 
-    return treatmentNotes.find((note) => note.id === selectedNoteId) ?? null;
-  }, [selectedNoteId, treatmentNotes]);
+    return (
+      selectedTreatmentNotes.find((note) => note.id === selectedNoteId) ?? null
+    );
+  }, [selectedNoteId, selectedTreatmentNotes]);
 
   function getTreatmentNoteCount(patientTreatmentId: string): number {
     return treatmentNotes.filter(
-      (note) => note.patientTreatmentId === patientTreatmentId,
+      (note) => note.patientTreatmentRecordId === patientTreatmentId,
     ).length;
   }
 
@@ -142,86 +172,152 @@ export default function TreatmentsScreen() {
     if (formMode === "create") {
       const nextTreatmentId = newHealthId("pt");
 
-      const nextTreatment: PatientTreatment = {
-        id: nextTreatmentId,
-        treatmentId: submission.treatmentId,
-        name: submission.name,
-        startDate: submission.startDate,
-        endDate: submission.endDate,
-        expectedEndDate: submission.expectedEndDate,
-        status: submission.status,
+      const attemptCreate = async (confirmedNoToYesTransition: boolean) => {
+        const saved = await update((old) => {
+          const record: HistoricalTreatmentRecord = {
+            id: nextTreatmentId,
+            ...submission.draft,
+          };
+
+          let next = createHistoricalTreatmentRecord(old, {
+            record,
+            confirmedNoToYesTransition,
+            responseUpdatedOn: submission.draft.startedOn ?? todayDate(),
+          });
+
+          if (submission.initialNote) {
+            next = createTreatmentNote(next, {
+              id: newHealthId("tn"),
+              patientTreatmentRecordId: nextTreatmentId,
+              notedOn: submission.initialNote.notedOn,
+              kind: submission.initialNote.kind,
+              text: submission.initialNote.text,
+            });
+          }
+
+          return next;
+        });
+
+        if (!saved) {
+          return;
+        }
+
+        closeAllModals();
       };
 
-      const initialNote = submission.initialNote;
-      const nextNote: TreatmentNote | null = initialNote ? {id: newHealthId("tn"), patientTreatmentId: nextTreatmentId, date: initialNote.date, notes: initialNote.notes} : null;
-      if (!await update(old => ({...old, treatments: [nextTreatment, ...old.treatments], notes: nextNote ? [nextNote, ...old.notes] : old.notes}))) return;
+      {
+        const explicitResponse = treatmentTypeResponses.find(
+          (response) =>
+            response.treatmentTypeId === submission.draft.treatmentTypeId,
+        );
 
-      closeAllModals();
+        if (explicitResponse?.answer === "no") {
+          Alert.alert(
+            "Confirm treatment response change",
+            "This treatment currently has an explicit No response. Adding a historical record will update that response to Yes.",
+            [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Confirm",
+                onPress: () => {
+                  void attemptCreate(true);
+                },
+              },
+            ],
+          );
+          return;
+        }
+      }
+
+      await attemptCreate(false);
+
       return;
     }
 
     // Edit forms are opened only from a selected treatment's detail view.
     const treatmentId = selectedTreatmentId!;
 
-    if (!await setTreatments((current) =>
-      current.map((item) => {
-        if (item.id !== treatmentId) {
-          return item;
+    if (
+      !(await update((old) => {
+        const selected = old.treatments.find(
+          (record) => record.id === treatmentId,
+        );
+        if (!selected) {
+          throw new Error("Treatment record not found.");
         }
 
-        return {
-          ...item,
-          treatmentId: submission.treatmentId,
-          name: submission.name,
-          startDate: submission.startDate,
-          status: submission.status,
-          endDate:
-            submission.status === "ongoing" ? undefined : submission.endDate,
-          expectedEndDate:
-            submission.status === "ongoing"
-              ? submission.expectedEndDate
-              : undefined,
-        };
-      }),
-    )) return;
+        return updateHistoricalTreatmentRecord(old, {
+          recordId: treatmentId,
+          patch: {
+            status: submission.draft.status,
+            startedOn: submission.draft.startedOn ?? null,
+            endedOn: submission.draft.endedOn ?? null,
+            lastTreatmentOn: submission.draft.lastTreatmentOn ?? null,
+            treatmentsCompleted: submission.draft.treatmentsCompleted ?? null,
+            treatmentWeek: submission.draft.treatmentWeek ?? null,
+            startingDose: submission.draft.startingDose ?? null,
+            currentDose: submission.draft.currentDose ?? null,
+            doseUnit: submission.draft.doseUnit ?? null,
+            surgeonName: submission.draft.surgeonName ?? null,
+            otherSurgeryName: submission.draft.otherSurgeryName ?? null,
+            notes: submission.draft.notes ?? null,
+            sideEffectNotes: submission.draft.sideEffectNotes ?? null,
+          },
+        });
+      }))
+    )
+      return;
 
     closeAllModals();
   }
 
-  async function saveNote(value: { date: string; notes: string }) {
+  async function saveNote(value: {
+    notedOn: string;
+    text: string;
+    kind: "general" | "side-effect";
+  }) {
     // Note editors are rendered only while their treatment is selected.
     const treatmentId = selectedTreatmentId!;
 
     if (noteMode === "create") {
-      const nextNote: TreatmentNote = {
-        id: newHealthId("tn"),
-        patientTreatmentId: treatmentId,
-        date: value.date,
-        notes: value.notes,
-      };
-
-      if (!await setTreatmentNotes((current) => [nextNote, ...current])) return;
+      if (
+        !(await update((old) =>
+          createTreatmentNote(old, {
+            id: newHealthId("tn"),
+            patientTreatmentRecordId: treatmentId,
+            notedOn: value.notedOn,
+            kind: value.kind,
+            text: value.text,
+          }),
+        ))
+      )
+        return;
       closeAllModals();
       return;
     }
 
     const noteId = selectedNoteId!;
 
-    if (!await setTreatmentNotes((current) =>
-      current.map((note) => {
-        if (note.id !== noteId) {
-          return note;
-        }
-
-        return {
-          ...note,
-          date: value.date,
-          notes: value.notes,
-        };
-      }),
-    )) return;
+    if (
+      !(await update((old) =>
+        updateTreatmentNote(old, {
+          noteId,
+          patch: {
+            notedOn: value.notedOn,
+            text: value.text,
+            kind: value.kind,
+          },
+        }),
+      ))
+    )
+      return;
 
     closeAllModals();
+  }
+
+  let formInitialRecord: HistoricalTreatmentRecord | undefined;
+  if (formMode !== "create" && selectedTreatment) {
+    formInitialRecord = selectedTreatment;
   }
 
   return (
@@ -232,7 +328,10 @@ export default function TreatmentsScreen() {
             Track ongoing and previous treatments, plus personal side effect
             experiences.
           </Text>
-          <AppButton title={tr10("Add Treatment")} onPress={openCreateTreatmentModal} />
+          <AppButton
+            title={tr10("Add Treatment")}
+            onPress={openCreateTreatmentModal}
+          />
         </View>
 
         <AppCard style={styles.overviewCard}>
@@ -339,26 +438,48 @@ export default function TreatmentsScreen() {
           onEndTreatment={openEndTreatment}
           onAddNote={openAddNote}
           onEditNote={openEditNote}
-          onDeleteNote={id=>Alert.alert("Delete note?","This cannot be undone.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{void setTreatmentNotes(old=>old.filter(n=>n.id!==id));}}])}
-          onDeleteTreatment={id=>Alert.alert("Delete treatment record?","Associated notes will also be deleted.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{void update(old=>({...old,treatments:old.treatments.filter(t=>t.id!==id),notes:old.notes.filter(n=>n.patientTreatmentId!==id)})).then(ok=>{if(ok)closeAllModals();});}}])}
+          onDeleteNote={(id) =>
+            Alert.alert("Delete note?", "This cannot be undone.", [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Delete",
+                style: "destructive",
+                onPress: () => {
+                  void update((old) => deleteTreatmentNote(old, id));
+                },
+              },
+            ])
+          }
+          onDeleteTreatment={(id) =>
+            Alert.alert(
+              "Delete treatment record?",
+              "Associated notes will also be deleted.",
+              [
+                { text: "Cancel", style: "cancel" },
+                {
+                  text: "Delete",
+                  style: "destructive",
+                  onPress: () => {
+                    void update((old) => deleteTreatmentRecord(old, id)).then(
+                      (ok) => {
+                        if (ok) closeAllModals();
+                      },
+                    );
+                  },
+                },
+              ],
+            )
+          }
         />
       ) : null}
 
-      {activeModal === "form" ? (
+      {activeModal === "form" && (formMode === "create" || selectedTreatment) ? (
         <TreatmentFormModal
           visible
           mode={formMode}
           treatmentDefinitions={treatmentDefinitions}
-          initialTreatment={
-            formMode === "create" || !selectedTreatment
-              ? undefined
-              : selectedTreatment
-          }
-          relatedNotes={
-            formMode === "create" || !selectedTreatment
-              ? []
-              : selectedTreatmentNotes
-          }
+          initialRecord={formInitialRecord}
+          relatedNotes={formMode === "create" ? [] : selectedTreatmentNotes}
           onCancel={closeAllModals}
           onSave={saveTreatment}
         />
@@ -368,10 +489,10 @@ export default function TreatmentsScreen() {
         <TreatmentNoteModal
           visible
           mode={noteMode}
-          treatmentName={selectedTreatment.name}
-          treatmentStartDate={selectedTreatment.startDate}
+          treatmentName={safeTreatmentName(selectedTreatment.treatmentTypeId)}
+          treatmentStartDate={selectedTreatment.startedOn}
           initialNote={
-            noteMode === "edit" ? selectedNote || undefined : undefined
+            noteMode === "edit" && selectedNote ? selectedNote : undefined
           }
           onCancel={() => {
             setSelectedNoteId(null);

@@ -1,29 +1,24 @@
-import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
+import { useLanguage as useLocale10 } from "@/i18n/LanguageContext";
 import { useMemo } from "react";
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { AppText as Text } from "@/components/ui/AppText";
 import AppButton from "@/components/ui/app-button";
 import {
+  getTreatmentDefinitionById,
   getTreatmentStatusLabel,
-  type PatientTreatment,
-  type TreatmentNote,
+  type HistoricalTreatmentNote,
+  type HistoricalTreatmentRecord,
 } from "@/features/health/constants/treatments";
 import { theme } from "@/constants/theme";
 
 type TreatmentDetailsModalProps = {
   visible: boolean;
-  treatment: PatientTreatment;
-  notes: TreatmentNote[];
+  treatment: HistoricalTreatmentRecord;
+  notes: HistoricalTreatmentNote[];
   onClose: () => void;
-  onEditTreatment: (patientTreatmentId: string) => void;
-  onEndTreatment: (patientTreatmentId: string) => void;
-  onAddNote: (patientTreatmentId: string) => void;
+  onEditTreatment: (treatmentRecordId: string) => void;
+  onEndTreatment: (treatmentRecordId: string) => void;
+  onAddNote: (treatmentRecordId: string) => void;
   onEditNote: (noteId: string) => void;
   onDeleteNote?: (noteId: string) => void;
   onDeleteTreatment?: (id: string) => void;
@@ -43,6 +38,10 @@ function formatDateForDisplay(value: string): string {
   });
 }
 
+function safeTreatmentName(treatmentTypeId: string): string {
+  return getTreatmentDefinitionById(treatmentTypeId as never).name;
+}
+
 export default function TreatmentDetailsModal({
   visible,
   treatment,
@@ -56,10 +55,12 @@ export default function TreatmentDetailsModal({
   onDeleteTreatment,
 }: TreatmentDetailsModalProps) {
   const { tr: tr10 } = useLocale10();
+  const treatmentName = safeTreatmentName(treatment.treatmentTypeId);
+  const startedOn = treatment.startedOn ?? treatment.lastTreatmentOn;
 
   const orderedNotes = useMemo(() => {
     return [...notes].sort((left, right) =>
-      right.date.localeCompare(left.date),
+      right.notedOn.localeCompare(left.notedOn),
     );
   }, [notes]);
 
@@ -75,26 +76,58 @@ export default function TreatmentDetailsModal({
           <Text style={styles.title}>{tr10("Treatment Details")}</Text>
 
           <ScrollView contentContainerStyle={styles.content}>
-            <Text style={styles.heading}>{treatment.name}</Text>
+            <Text style={styles.heading}>{treatmentName}</Text>
             <Text
               style={styles.meta}
             >{`Status: ${getTreatmentStatusLabel(treatment.status)}`}</Text>
-            <Text
-              style={styles.meta}
-            >{`Date started: ${formatDateForDisplay(treatment.startDate)}`}</Text>
-            {treatment.endDate ? (
+            {startedOn ? (
               <Text
                 style={styles.meta}
-              >{`Date ended: ${formatDateForDisplay(treatment.endDate)}`}</Text>
+              >{`Date started: ${formatDateForDisplay(startedOn)}`}</Text>
             ) : null}
-            {treatment.expectedEndDate ? (
+            {treatment.endedOn ? (
               <Text
                 style={styles.meta}
-              >{`Expected end date: ${formatDateForDisplay(treatment.expectedEndDate)}`}</Text>
+              >{`Date ended: ${formatDateForDisplay(treatment.endedOn)}`}</Text>
+            ) : null}
+            {typeof treatment.treatmentsCompleted === "number" ? (
+              <Text
+                style={styles.meta}
+              >{`Treatments completed: ${treatment.treatmentsCompleted}`}</Text>
+            ) : null}
+            {typeof treatment.treatmentWeek === "number" ? (
+              <Text
+                style={styles.meta}
+              >{`Treatment week: ${treatment.treatmentWeek}`}</Text>
+            ) : null}
+            {typeof treatment.startingDose === "number" ? (
+              <Text
+                style={styles.meta}
+              >{`Starting dose: ${treatment.startingDose}${treatment.doseUnit ? ` ${treatment.doseUnit}` : ""}`}</Text>
+            ) : null}
+            {typeof treatment.currentDose === "number" ? (
+              <Text
+                style={styles.meta}
+              >{`Current dose: ${treatment.currentDose}${treatment.doseUnit ? ` ${treatment.doseUnit}` : ""}`}</Text>
+            ) : null}
+            {treatment.surgeonName ? (
+              <Text
+                style={styles.meta}
+              >{`Surgeon: ${treatment.surgeonName}`}</Text>
+            ) : null}
+            {treatment.notes ? (
+              <Text
+                style={styles.meta}
+              >{`General notes: ${treatment.notes}`}</Text>
+            ) : null}
+            {treatment.sideEffectNotes ? (
+              <Text
+                style={styles.meta}
+              >{`Side effect notes: ${treatment.sideEffectNotes}`}</Text>
             ) : null}
 
             <View style={styles.notesSection}>
-              <Text style={styles.notesHeading}>Side effect notes</Text>
+              <Text style={styles.notesHeading}>Treatment notes</Text>
 
               {orderedNotes.length === 0 ? (
                 <Text style={styles.meta}>No side effect notes recorded.</Text>
@@ -103,7 +136,7 @@ export default function TreatmentDetailsModal({
                   <View key={note.id} style={styles.noteRow}>
                     <View style={styles.noteHeader}>
                       <Text style={styles.noteDate}>
-                        {formatDateForDisplay(note.date)}
+                        {formatDateForDisplay(note.notedOn)}
                       </Text>
                       <Pressable
                         accessibilityRole="button"
@@ -114,8 +147,17 @@ export default function TreatmentDetailsModal({
                         <Text style={styles.noteActionText}>Edit Note</Text>
                       </Pressable>
                     </View>
-                    <Text style={styles.noteText}>{note.notes}</Text>
-                    {onDeleteNote && <AppButton title="Delete note" variant="secondary" onPress={()=>onDeleteNote(note.id)}/>}
+                    <Text style={styles.noteText}>
+                      {note.kind === "general" ? "General" : "Side effect"}
+                    </Text>
+                    <Text style={styles.noteText}>{note.text}</Text>
+                    {onDeleteNote && (
+                      <AppButton
+                        title="Delete note"
+                        variant="secondary"
+                        onPress={() => onDeleteNote(note.id)}
+                      />
+                    )}
                   </View>
                 ))
               )}
@@ -138,8 +180,18 @@ export default function TreatmentDetailsModal({
                 onPress={() => onEndTreatment(treatment.id)}
               />
             ) : null}
-            {onDeleteTreatment && <AppButton title="Delete treatment record" variant="secondary" onPress={()=>onDeleteTreatment(treatment.id)}/>}
-            <AppButton title={tr10("Close")} variant="secondary" onPress={onClose} />
+            {onDeleteTreatment && (
+              <AppButton
+                title="Delete treatment record"
+                variant="secondary"
+                onPress={() => onDeleteTreatment(treatment.id)}
+              />
+            )}
+            <AppButton
+              title={tr10("Close")}
+              variant="secondary"
+              onPress={onClose}
+            />
           </View>
         </View>
       </View>

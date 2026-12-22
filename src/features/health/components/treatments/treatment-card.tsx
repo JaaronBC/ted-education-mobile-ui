@@ -3,14 +3,15 @@ import { AppText as Text } from "@/components/ui/AppText";
 import AppCard from "@/components/ui/app-card";
 import {
   getTreatmentStatusLabel,
-  type PatientTreatment,
+  getTreatmentDefinitionById,
+  type HistoricalTreatmentRecord,
 } from "@/features/health/constants/treatments";
 import { theme } from "@/constants/theme";
 
 type TreatmentCardProps = {
-  treatment: PatientTreatment;
+  treatment: HistoricalTreatmentRecord;
   noteCount: number;
-  onViewDetails: (patientTreatmentId: string) => void;
+  onViewDetails: (treatmentRecordId: string) => void;
 };
 
 function formatDateForDisplay(value: string): string {
@@ -27,33 +28,35 @@ function formatDateForDisplay(value: string): string {
   });
 }
 
+function safeTreatmentName(treatmentTypeId: string): string {
+  return getTreatmentDefinitionById(treatmentTypeId as never).name;
+}
+
 export default function TreatmentCard({
   treatment,
   noteCount,
   onViewDetails,
 }: TreatmentCardProps) {
+  const treatmentName = safeTreatmentName(treatment.treatmentTypeId);
+  const startedLabel = treatment.startedOn ?? treatment.lastTreatmentOn ?? "—";
   const statusLabel = getTreatmentStatusLabel(treatment.status);
 
   return (
     <AppCard style={styles.card}>
       <View style={styles.headerRow}>
-        <Text style={styles.name}>{treatment.name}</Text>
+        <Text style={styles.name}>{treatmentName}</Text>
         <Text style={styles.status}>{statusLabel}</Text>
       </View>
 
       <Text
         style={styles.meta}
-      >{`Date started: ${formatDateForDisplay(treatment.startDate)}`}</Text>
+      >{`Date started: ${startedLabel === "—" ? "—" : formatDateForDisplay(startedLabel)}`}</Text>
 
       {treatment.status === "ongoing" ? (
-        <Text style={styles.meta}>{`Expected end date: ${
-          treatment.expectedEndDate
-            ? formatDateForDisplay(treatment.expectedEndDate)
-            : "—"
-        }`}</Text>
+        <Text style={styles.meta}>{`Current status: Ongoing`}</Text>
       ) : (
         <Text style={styles.meta}>{`Date ended: ${
-          treatment.endDate ? formatDateForDisplay(treatment.endDate) : "—"
+          treatment.endedOn ? formatDateForDisplay(treatment.endedOn) : "—"
         }`}</Text>
       )}
 
@@ -61,7 +64,7 @@ export default function TreatmentCard({
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`View treatment details for ${treatment.name}`}
+        accessibilityLabel={`View treatment details for ${treatmentName}`}
         onPress={() => onViewDetails(treatment.id)}
         style={styles.action}
       >

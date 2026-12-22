@@ -1,23 +1,24 @@
-import { AccessibleInput } from '@/components/ui/AccessibleInput';
-import { useLanguage as useLocale10 } from '@/i18n/LanguageContext';
+import { AccessibleInput } from "@/components/ui/AccessibleInput";
+import { useLanguage as useLocale10 } from "@/i18n/LanguageContext";
 import { useState } from "react";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { AppText as Text } from "@/components/ui/AppText";
 import AppButton from "@/components/ui/app-button";
-import type { TreatmentNote } from "@/features/health/constants/treatments";
+import type { HistoricalTreatmentNote } from "@/features/health/constants/treatments";
 import { theme } from "@/constants/theme";
 
 type TreatmentNoteFormValue = {
-  date: string;
-  notes: string;
+  notedOn: string;
+  text: string;
+  kind: "general" | "side-effect";
 };
 
 type TreatmentNoteModalProps = {
   visible: boolean;
   mode: "create" | "edit";
   treatmentName: string;
-  treatmentStartDate: string;
-  initialNote?: TreatmentNote;
+  treatmentStartDate?: string;
+  initialNote?: HistoricalTreatmentNote;
   onCancel: () => void;
   onSave: (value: TreatmentNoteFormValue) => void;
 };
@@ -60,9 +61,12 @@ export default function TreatmentNoteModal({
   const { tr: tr10 } = useLocale10();
 
   const [date, setDate] = useState(
-    initialNote?.date ?? toLocalDateKey(new Date()),
+    initialNote?.notedOn ?? toLocalDateKey(new Date()),
   );
-  const [notes, setNotes] = useState(initialNote?.notes ?? "");
+  const [notes, setNotes] = useState(initialNote?.text ?? "");
+  const [kind, setKind] = useState<"general" | "side-effect">(
+    initialNote?.kind ?? "side-effect",
+  );
   const [errors, setErrors] = useState<NoteErrors>({});
 
   function validate(): NoteErrors {
@@ -76,7 +80,7 @@ export default function TreatmentNoteModal({
     } else {
       if (trimmedDate > todayKey) {
         nextErrors.date = "Note date cannot be in the future.";
-      } else if (trimmedDate < treatmentStartDate) {
+      } else if (treatmentStartDate && trimmedDate < treatmentStartDate) {
         nextErrors.date =
           "Note date cannot be earlier than treatment start date.";
       }
@@ -98,8 +102,9 @@ export default function TreatmentNoteModal({
     }
 
     onSave({
-      date: date.trim(),
-      notes: notes.trim(),
+      notedOn: date.trim(),
+      text: notes.trim(),
+      kind,
     });
   }
 
@@ -121,8 +126,37 @@ export default function TreatmentNoteModal({
 
           <ScrollView contentContainerStyle={styles.content}>
             <View style={styles.fieldBlock}>
+              <Text style={styles.label}>Note type</Text>
+              <View style={styles.kindRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: kind === "side-effect" }}
+                  onPress={() => setKind("side-effect")}
+                  style={[
+                    styles.kindButton,
+                    kind === "side-effect" && styles.kindSelected,
+                  ]}
+                >
+                  <Text style={styles.kindText}>Side effect</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: kind === "general" }}
+                  onPress={() => setKind("general")}
+                  style={[
+                    styles.kindButton,
+                    kind === "general" && styles.kindSelected,
+                  ]}
+                >
+                  <Text style={styles.kindText}>General</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.fieldBlock}>
               <Text style={styles.label}>Date experienced (YYYY-MM-DD)</Text>
-              <AccessibleInput labelKey="Date experienced (YYYY-MM-DD)"
+              <AccessibleInput
+                labelKey="Date experienced (YYYY-MM-DD)"
                 value={date}
                 onChangeText={setDate}
                 placeholder="2026-11-24"
@@ -136,7 +170,8 @@ export default function TreatmentNoteModal({
 
             <View style={styles.fieldBlock}>
               <Text style={styles.label}>Side effect description</Text>
-              <AccessibleInput labelKey="Side effect description"
+              <AccessibleInput
+                labelKey="Side effect description"
                 value={notes}
                 onChangeText={setNotes}
                 placeholder="Describe your experience"
@@ -151,7 +186,11 @@ export default function TreatmentNoteModal({
           </ScrollView>
 
           <View style={styles.actionsRow}>
-            <AppButton title={tr10("Cancel")} variant="secondary" onPress={onCancel} />
+            <AppButton
+              title={tr10("Cancel")}
+              variant="secondary"
+              onPress={onCancel}
+            />
             <AppButton
               title={mode === "create" ? "Save Note" : "Update Note"}
               onPress={handleSave}
@@ -220,5 +259,24 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: theme.spacing.sm,
     justifyContent: "space-between",
+  },
+  kindRow: {
+    flexDirection: "row",
+    gap: theme.spacing.sm,
+  },
+  kindButton: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.full,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    backgroundColor: theme.colors.background,
+  },
+  kindSelected: {
+    backgroundColor: theme.colors.lightBlue,
+  },
+  kindText: {
+    ...theme.typography.caption,
+    color: theme.colors.primaryText,
   },
 });
