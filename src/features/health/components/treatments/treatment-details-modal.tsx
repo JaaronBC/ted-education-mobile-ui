@@ -90,6 +90,11 @@ export default function TreatmentDetailsModal({
                 style={styles.meta}
               >{`Date ended: ${formatDateForDisplay(treatment.endedOn)}`}</Text>
             ) : null}
+            {treatment.lastTreatmentOn ? (
+              <Text
+                style={styles.meta}
+              >{`Last treatment date: ${formatDateForDisplay(treatment.lastTreatmentOn)}`}</Text>
+            ) : null}
             {typeof treatment.treatmentsCompleted === "number" ? (
               <Text
                 style={styles.meta}
@@ -114,6 +119,11 @@ export default function TreatmentDetailsModal({
               <Text
                 style={styles.meta}
               >{`Surgeon: ${treatment.surgeonName}`}</Text>
+            ) : null}
+            {treatment.otherSurgeryName ? (
+              <Text
+                style={styles.meta}
+              >{`Other surgery: ${treatment.otherSurgeryName}`}</Text>
             ) : null}
             {treatment.notes ? (
               <Text

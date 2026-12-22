@@ -34,6 +34,8 @@ const TreatmentNoteModal =
   require("../src/features/health/components/treatments/treatment-note-modal").default;
 const TreatmentFormModal =
   require("../src/features/health/components/treatments/treatment-form-modal").default;
+const TreatmentSelector =
+  require("../src/features/health/components/treatments/treatment-selector").default;
 const {
   buildValidatedLabReport,
   createReviewFormFromDraft,
@@ -211,12 +213,153 @@ test("treatment card renders fallback values for missing dates", async () => {
     onViewDetails,
   });
 
-  expect(view.getByText("Date started: —")).toBeTruthy();
+  expect(view.getByText("Procedure date: —")).toBeTruthy();
   expect(view.getByText("Date ended: —")).toBeTruthy();
   await fireEvent.press(
     view.getByRole("button", { name: /View treatment details for/ }),
   );
   expect(onViewDetails).toHaveBeenCalledWith("synthetic-card");
+});
+
+test("treatment card renders steroid and start-end summaries", async () => {
+  const onViewDetails = jest.fn();
+
+  const steroid = await mount(TreatmentCard, {
+    treatment: {
+      id: "synthetic-steroid",
+      treatmentTypeId: "iv-steroids",
+      status: "ongoing",
+      treatmentWeek: 4,
+      startingDose: 30,
+      currentDose: 20,
+      doseUnit: "mg",
+    },
+    noteCount: 1,
+    onViewDetails,
+  });
+
+  expect(
+    steroid.getByText("Week: 4 · Start dose: 30 mg · Current dose: 20 mg"),
+  ).toBeTruthy();
+
+  const startEnd = await mount(TreatmentCard, {
+    treatment: {
+      id: "synthetic-start-end",
+      treatmentTypeId: "orbital-radiation",
+      status: "completed",
+      startedOn: "2026-01-01",
+      endedOn: "2026-02-01",
+    },
+    noteCount: 0,
+    onViewDetails,
+  });
+
+  expect(
+    startEnd.getByText("Started: Jan 1, 2026 · Ended: Feb 1, 2026"),
+  ).toBeTruthy();
+
+  const surgery = await mount(TreatmentCard, {
+    treatment: {
+      id: "synthetic-surgery",
+      treatmentTypeId: "orbital-decompression",
+      status: "completed",
+      startedOn: "2026-03-01",
+      surgeonName: "Dr Synthetic",
+    },
+    noteCount: 0,
+    onViewDetails,
+  });
+
+  expect(
+    surgery.getByText("Surgery date: Mar 1, 2026 · Surgeon: Dr Synthetic"),
+  ).toBeTruthy();
+});
+
+test("treatment card fallback branches render placeholders", async () => {
+  const onViewDetails = jest.fn();
+
+  const steroid = await mount(TreatmentCard, {
+    treatment: {
+      id: "synthetic-steroid-fallback",
+      treatmentTypeId: "iv-steroids",
+      status: "completed",
+      treatmentWeek: undefined,
+      startingDose: undefined,
+      currentDose: undefined,
+      doseUnit: "",
+    },
+    noteCount: 0,
+    onViewDetails,
+  });
+
+  expect(
+    steroid.getByText("Week: — · Start dose: — · Current dose: —"),
+  ).toBeTruthy();
+
+  const startEnd = await mount(TreatmentCard, {
+    treatment: {
+      id: "synthetic-start-end-fallback",
+      treatmentTypeId: "orbital-radiation",
+      status: "completed",
+      startedOn: undefined,
+      endedOn: undefined,
+    },
+    noteCount: 0,
+    onViewDetails,
+  });
+
+  expect(startEnd.getByText("Started: — · Ended: —")).toBeTruthy();
+
+  const surgery = await mount(TreatmentCard, {
+    treatment: {
+      id: "synthetic-surgery-fallback",
+      treatmentTypeId: "orbital-decompression",
+      status: "completed",
+      startedOn: undefined,
+      surgeonName: undefined,
+    },
+    noteCount: 0,
+    onViewDetails,
+  });
+
+  expect(surgery.getByText("Surgery date: — · Surgeon: —")).toBeTruthy();
+});
+
+test("treatment selector supports non-canonical categories and collapse", async () => {
+  const onSelectTreatmentId = jest.fn();
+  const view = await mount(TreatmentSelector, {
+    treatments: [
+      {
+        id: "radioactive-iodine",
+        name: "Radioactive Iodine",
+        category: "thyroid-gland-procedures",
+      },
+      {
+        id: "synthetic-legacy",
+        name: "Legacy Synthetic Treatment",
+        category: "legacy-category",
+      },
+    ],
+    selectedTreatmentId: null,
+    onSelectTreatmentId,
+  });
+
+  expect(view.queryByText("Thyroid Eye Disease Medical Management")).toBeNull();
+
+  await fireEvent.press(
+    view.getByRole("button", { name: "legacy-category section" }),
+  );
+
+  expect(view.getByText("Legacy Synthetic Treatment")).toBeTruthy();
+
+  await fireEvent.press(
+    view.getByRole("button", { name: "legacy-category section" }),
+  );
+
+  expect(view.queryByText("Legacy Synthetic Treatment")).toBeNull();
+
+  await fireEvent.press(view.getByRole("button", { name: "Radioactive Iodine" }));
+  expect(onSelectTreatmentId).toHaveBeenCalledWith("radioactive-iodine");
 });
 
 test("treatment details invokes optional destructive actions", async () => {
@@ -269,6 +412,60 @@ test("treatment details invokes optional destructive actions", async () => {
   expect(onEditNote).toHaveBeenCalledWith("synthetic-note");
   expect(onDeleteNote).toHaveBeenCalledWith("synthetic-note");
   expect(onDeleteTreatment).toHaveBeenCalledWith("synthetic-details");
+});
+
+test("treatment details renders other surgery name metadata", async () => {
+  const view = await mount(TreatmentDetails, {
+    visible: true,
+    treatment: {
+      id: "synthetic-other-surgery",
+      treatmentTypeId: "other-eyelid-surgeries",
+      status: "completed",
+      startedOn: "2026-01-01",
+      otherSurgeryName: "Custom eyelid procedure",
+    },
+    notes: [],
+    onClose: jest.fn(),
+    onEditTreatment: jest.fn(),
+    onEndTreatment: jest.fn(),
+    onAddNote: jest.fn(),
+    onEditNote: jest.fn(),
+  });
+
+  expect(view.getByText("Other surgery: Custom eyelid procedure")).toBeTruthy();
+});
+
+test("treatment form rejects future endedOn for start-end structures", async () => {
+  const onSave = jest.fn();
+  const view = await mount(TreatmentFormModal, {
+    visible: true,
+    mode: "edit",
+    treatmentDefinitions: [
+      {
+        id: "orbital-radiation",
+        name: "Orbital Radiation",
+        category: "thyroid-eye-disease-medical-management",
+        fieldStructure: "start-end-side-effects",
+      },
+    ],
+    relatedNotes: [],
+    initialRecord: {
+      id: "synthetic-ended-on",
+      treatmentTypeId: "orbital-radiation",
+      status: "completed",
+      startedOn: "2026-01-01",
+      endedOn: "2099-01-01",
+    },
+    onCancel: jest.fn(),
+    onSave,
+  });
+
+  await fireEvent.press(view.getByRole("button", { name: "Update Treatment" }));
+
+  expect(
+    view.getByText("Enter a valid end date (YYYY-MM-DD) that is not in the future."),
+  ).toBeTruthy();
+  expect(onSave).not.toHaveBeenCalled();
 });
 
 test("treatment details renders dose values without unit when unit is absent", async () => {
@@ -352,8 +549,7 @@ test("treatment form edit mode updates all field handlers", async () => {
       {
         id: "iv-steroids",
         name: "IV Steroids",
-        category: "medication-therapy",
-        fieldStructure: "weeks-dose-side-effects",
+        category: "thyroid-eye-disease-medical-management",
       },
     ],
     relatedNotes: [],
@@ -368,7 +564,7 @@ test("treatment form edit mode updates all field handlers", async () => {
   });
 
   await fireEvent.changeText(
-    view.getByLabelText("Date ended (YYYY-MM-DD)"),
+    view.getByLabelText("Actual end date (YYYY-MM-DD)"),
     "2026-01-30",
   );
   await fireEvent.changeText(
@@ -544,7 +740,7 @@ test("treatment form ignores selector presses while editing", async () => {
         id: "teprotumumab",
         name: "Teprotumumab (Tepezza)",
         category: "thyroid-gland-procedures",
-        fieldStructure: "treatment-count-last-date-side-effects",
+        fieldStructure: "count-last-date-side-effects",
       },
     ],
     relatedNotes: [],
@@ -573,7 +769,7 @@ test("treatment form parses invalid numeric input into draft validation errors",
       {
         id: "iv-steroids",
         name: "IV Steroids",
-        category: "medication-therapy",
+        category: "thyroid-eye-disease-medical-management",
         fieldStructure: "steroid-course",
       },
     ],
@@ -600,7 +796,7 @@ test("treatment form initializes numeric edit fields from existing record", asyn
       {
         id: "iv-steroids",
         name: "IV Steroids",
-        category: "medication-therapy",
+        category: "thyroid-eye-disease-medical-management",
         fieldStructure: "steroid-course",
       },
     ],

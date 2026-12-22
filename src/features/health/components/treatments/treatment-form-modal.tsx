@@ -7,6 +7,7 @@ import AppButton from "@/components/ui/app-button";
 import TreatmentSelector from "@/features/health/components/treatments/treatment-selector";
 import {
   treatmentStatusOptions,
+  type TreatmentFieldStructure,
   type HistoricalTreatmentNote,
   type HistoricalTreatmentRecord,
   type HistoricalTreatmentRecordDraft,
@@ -33,6 +34,7 @@ type TreatmentFormModalProps = {
   treatmentDefinitions: TreatmentDefinition[];
   relatedNotes: HistoricalTreatmentNote[];
   initialRecord?: HistoricalTreatmentRecord;
+  initialTreatmentTypeId?: string;
   onCancel: () => void;
   onSave: (value: TreatmentFormSubmission) => void;
 };
@@ -102,13 +104,14 @@ function parseOptionalNumber(value: string): number | undefined {
 
 function createInitialState(
   mode: TreatmentFormMode,
+  initialTreatmentTypeId?: string,
   initialRecord?: HistoricalTreatmentRecord,
 ): FormState {
   const today = toLocalDateKey(new Date());
 
   if (!initialRecord) {
     return {
-      selectedTreatmentTypeId: null,
+      selectedTreatmentTypeId: initialTreatmentTypeId ?? null,
       status: "ongoing",
       startedOn: "",
       endedOn: "",
@@ -165,13 +168,14 @@ export default function TreatmentFormModal({
   treatmentDefinitions,
   relatedNotes,
   initialRecord,
+  initialTreatmentTypeId,
   onCancel,
   onSave,
 }: TreatmentFormModalProps) {
   const { tr: tr10 } = useLocale10();
 
   const [values, setValues] = useState<FormState>(() =>
-    createInitialState(mode, initialRecord),
+    createInitialState(mode, initialTreatmentTypeId, initialRecord),
   );
   const [errors, setErrors] = useState<FormErrors>({});
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
@@ -189,6 +193,39 @@ export default function TreatmentFormModal({
       ) ?? null
     );
   }, [selectedTreatmentTypeId, treatmentDefinitions]);
+
+  const fieldStructure: TreatmentFieldStructure | null =
+    selectedDefinition?.fieldStructure ?? null;
+  const legacyUnstructured = Boolean(selectedDefinition && !fieldStructure);
+
+  const showStartedOn =
+    legacyUnstructured ||
+    fieldStructure === "event-date-notes" ||
+    fieldStructure === "start-end-side-effects" ||
+    fieldStructure === "surgery-event";
+  const showEndedOn =
+    legacyUnstructured || fieldStructure === "start-end-side-effects";
+  const showLastTreatmentOn =
+    legacyUnstructured || fieldStructure === "count-last-date-side-effects";
+  const showTreatmentsCompleted =
+    legacyUnstructured || fieldStructure === "count-last-date-side-effects";
+  const showTreatmentWeek = legacyUnstructured || fieldStructure === "steroid-course";
+  const showStartingDose = legacyUnstructured || fieldStructure === "steroid-course";
+  const showCurrentDose = legacyUnstructured || fieldStructure === "steroid-course";
+  const showDoseUnit = legacyUnstructured || fieldStructure === "steroid-course";
+  const showSurgeonName = legacyUnstructured || fieldStructure === "surgery-event";
+  const showOtherSurgeryName =
+    legacyUnstructured ||
+    (fieldStructure === "surgery-event" &&
+      selectedTreatmentTypeId === "other-eyelid-surgeries");
+  const showNotes =
+    legacyUnstructured ||
+    fieldStructure === "event-date-notes" || fieldStructure === "surgery-event";
+  const showSideEffectNotes =
+    legacyUnstructured ||
+    fieldStructure === "count-last-date-side-effects" ||
+    fieldStructure === "steroid-course" ||
+    fieldStructure === "start-end-side-effects";
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setValues((current) => ({
@@ -213,30 +250,30 @@ export default function TreatmentFormModal({
     const notes = values.notes.trim();
     const sideEffectNotes = values.sideEffectNotes.trim();
 
-    if (startedOn) draft.startedOn = startedOn;
-    if (endedOn) draft.endedOn = endedOn;
-    if (lastTreatmentOn) draft.lastTreatmentOn = lastTreatmentOn;
+    if (showStartedOn && startedOn) draft.startedOn = startedOn;
+    if (showEndedOn && endedOn) draft.endedOn = endedOn;
+    if (showLastTreatmentOn && lastTreatmentOn) draft.lastTreatmentOn = lastTreatmentOn;
 
     const treatmentsCompleted = parseOptionalInteger(
       values.treatmentsCompleted,
     );
-    if (treatmentsCompleted !== undefined)
+    if (showTreatmentsCompleted && treatmentsCompleted !== undefined)
       draft.treatmentsCompleted = treatmentsCompleted;
 
     const treatmentWeek = parseOptionalInteger(values.treatmentWeek);
-    if (treatmentWeek !== undefined) draft.treatmentWeek = treatmentWeek;
+    if (showTreatmentWeek && treatmentWeek !== undefined) draft.treatmentWeek = treatmentWeek;
 
     const startingDose = parseOptionalNumber(values.startingDose);
-    if (startingDose !== undefined) draft.startingDose = startingDose;
+    if (showStartingDose && startingDose !== undefined) draft.startingDose = startingDose;
 
     const currentDose = parseOptionalNumber(values.currentDose);
-    if (currentDose !== undefined) draft.currentDose = currentDose;
+    if (showCurrentDose && currentDose !== undefined) draft.currentDose = currentDose;
 
-    if (doseUnit) draft.doseUnit = doseUnit;
-    if (surgeonName) draft.surgeonName = surgeonName;
-    if (otherSurgeryName) draft.otherSurgeryName = otherSurgeryName;
-    if (notes) draft.notes = notes;
-    if (sideEffectNotes) draft.sideEffectNotes = sideEffectNotes;
+    if (showDoseUnit && doseUnit) draft.doseUnit = doseUnit;
+    if (showSurgeonName && surgeonName) draft.surgeonName = surgeonName;
+    if (showOtherSurgeryName && otherSurgeryName) draft.otherSurgeryName = otherSurgeryName;
+    if (showNotes && notes) draft.notes = notes;
+    if (showSideEffectNotes && sideEffectNotes) draft.sideEffectNotes = sideEffectNotes;
 
     return draft;
   }
@@ -262,9 +299,10 @@ export default function TreatmentFormModal({
 
     if (
       selectedDefinition &&
-      ["event-date-notes", "start-end-side-effects", "surgery-event"].includes(
+      (legacyUnstructured ||
+        ["event-date-notes", "start-end-side-effects", "surgery-event"].includes(
         selectedDefinition.fieldStructure,
-      ) &&
+      )) &&
       !values.startedOn.trim()
     ) {
       nextErrors.startedOn = "startedOn is required for this treatment type.";
@@ -282,6 +320,7 @@ export default function TreatmentFormModal({
     }
 
     if (
+      showEndedOn &&
       values.endedOn.trim() &&
       (!isValidDateKey(values.endedOn.trim()) || values.endedOn.trim() > today)
     ) {
@@ -362,7 +401,7 @@ export default function TreatmentFormModal({
         ?.label || "Select status"
     : "Select status";
 
-  const disableSelector = mode !== "create";
+  const disableSelector = mode !== "create" || Boolean(initialTreatmentTypeId);
 
   return (
     <Modal
@@ -425,157 +464,185 @@ export default function TreatmentFormModal({
               ) : null}
             </View>
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Date started (YYYY-MM-DD)</Text>
-              <AccessibleInput
-                labelKey="Date started (YYYY-MM-DD)"
-                value={values.startedOn}
-                onChangeText={(text) => update("startedOn", text)}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={theme.colors.secondaryText}
-                style={styles.input}
-              />
-              {errors.startedOn ? (
-                <Text style={styles.error}>{errors.startedOn}</Text>
-              ) : null}
-            </View>
+            {showStartedOn ? (
+              <View style={styles.fieldBlock}>
+                <Text style={styles.label}>
+                  {fieldStructure === "surgery-event"
+                    ? "Date of surgery (YYYY-MM-DD)"
+                    : "Date started (YYYY-MM-DD)"}
+                </Text>
+                <AccessibleInput
+                  labelKey="Date started (YYYY-MM-DD)"
+                  value={values.startedOn}
+                  onChangeText={(text) => update("startedOn", text)}
+                  placeholder="YYYY-MM-DD"
+                  placeholderTextColor={theme.colors.secondaryText}
+                  style={styles.input}
+                />
+                {errors.startedOn ? (
+                  <Text style={styles.error}>{errors.startedOn}</Text>
+                ) : null}
+              </View>
+            ) : null}
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Date ended (YYYY-MM-DD)</Text>
-              <AccessibleInput
-                labelKey="Date ended (YYYY-MM-DD)"
-                value={values.endedOn}
-                onChangeText={(text) => update("endedOn", text)}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={theme.colors.secondaryText}
-                style={styles.input}
-              />
-              {errors.endedOn ? (
-                <Text style={styles.error}>{errors.endedOn}</Text>
-              ) : null}
-            </View>
+            {showEndedOn ? (
+              <View style={styles.fieldBlock}>
+                <Text style={styles.label}>Date ended (YYYY-MM-DD)</Text>
+                <AccessibleInput
+                  labelKey="Actual end date (YYYY-MM-DD)"
+                  value={values.endedOn}
+                  onChangeText={(text) => update("endedOn", text)}
+                  placeholder="YYYY-MM-DD"
+                  placeholderTextColor={theme.colors.secondaryText}
+                  style={styles.input}
+                />
+                {errors.endedOn ? (
+                  <Text style={styles.error}>{errors.endedOn}</Text>
+                ) : null}
+              </View>
+            ) : null}
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Last treatment date (YYYY-MM-DD)</Text>
-              <AccessibleInput
-                labelKey="Last treatment date (YYYY-MM-DD)"
-                value={values.lastTreatmentOn}
-                onChangeText={(text) => update("lastTreatmentOn", text)}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={theme.colors.secondaryText}
-                style={styles.input}
-              />
-            </View>
+            {showLastTreatmentOn ? (
+              <View style={styles.fieldBlock}>
+                <Text style={styles.label}>Last treatment date (YYYY-MM-DD)</Text>
+                <AccessibleInput
+                  labelKey="Last treatment date (YYYY-MM-DD)"
+                  value={values.lastTreatmentOn}
+                  onChangeText={(text) => update("lastTreatmentOn", text)}
+                  placeholder="YYYY-MM-DD"
+                  placeholderTextColor={theme.colors.secondaryText}
+                  style={styles.input}
+                />
+              </View>
+            ) : null}
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Treatments completed</Text>
-              <AccessibleInput
-                labelKey="Treatments completed"
-                value={values.treatmentsCompleted}
-                onChangeText={(text) => update("treatmentsCompleted", text)}
-                placeholder="0"
-                placeholderTextColor={theme.colors.secondaryText}
-                style={styles.input}
-              />
-            </View>
+            {showTreatmentsCompleted ? (
+              <View style={styles.fieldBlock}>
+                <Text style={styles.label}>Treatments completed</Text>
+                <AccessibleInput
+                  labelKey="Treatments completed"
+                  value={values.treatmentsCompleted}
+                  onChangeText={(text) => update("treatmentsCompleted", text)}
+                  placeholder="0"
+                  placeholderTextColor={theme.colors.secondaryText}
+                  style={styles.input}
+                />
+              </View>
+            ) : null}
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Treatment week</Text>
-              <AccessibleInput
-                labelKey="Treatment week"
-                value={values.treatmentWeek}
-                onChangeText={(text) => update("treatmentWeek", text)}
-                placeholder="0"
-                placeholderTextColor={theme.colors.secondaryText}
-                style={styles.input}
-              />
-            </View>
+            {showTreatmentWeek ? (
+              <View style={styles.fieldBlock}>
+                <Text style={styles.label}>Treatment week</Text>
+                <AccessibleInput
+                  labelKey="Treatment week"
+                  value={values.treatmentWeek}
+                  onChangeText={(text) => update("treatmentWeek", text)}
+                  placeholder="0"
+                  placeholderTextColor={theme.colors.secondaryText}
+                  style={styles.input}
+                />
+              </View>
+            ) : null}
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Starting dose</Text>
-              <AccessibleInput
-                labelKey="Starting dose"
-                value={values.startingDose}
-                onChangeText={(text) => update("startingDose", text)}
-                placeholder="0"
-                placeholderTextColor={theme.colors.secondaryText}
-                style={styles.input}
-              />
-            </View>
+            {showStartingDose ? (
+              <View style={styles.fieldBlock}>
+                <Text style={styles.label}>Starting dose</Text>
+                <AccessibleInput
+                  labelKey="Starting dose"
+                  value={values.startingDose}
+                  onChangeText={(text) => update("startingDose", text)}
+                  placeholder="0"
+                  placeholderTextColor={theme.colors.secondaryText}
+                  style={styles.input}
+                />
+              </View>
+            ) : null}
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Current dose</Text>
-              <AccessibleInput
-                labelKey="Current dose"
-                value={values.currentDose}
-                onChangeText={(text) => update("currentDose", text)}
-                placeholder="0"
-                placeholderTextColor={theme.colors.secondaryText}
-                style={styles.input}
-              />
-            </View>
+            {showCurrentDose ? (
+              <View style={styles.fieldBlock}>
+                <Text style={styles.label}>Current dose</Text>
+                <AccessibleInput
+                  labelKey="Current dose"
+                  value={values.currentDose}
+                  onChangeText={(text) => update("currentDose", text)}
+                  placeholder="0"
+                  placeholderTextColor={theme.colors.secondaryText}
+                  style={styles.input}
+                />
+              </View>
+            ) : null}
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Dose unit</Text>
-              <AccessibleInput
-                labelKey="Dose unit"
-                value={values.doseUnit}
-                onChangeText={(text) => update("doseUnit", text)}
-                placeholder="mg"
-                placeholderTextColor={theme.colors.secondaryText}
-                style={styles.input}
-              />
-            </View>
+            {showDoseUnit ? (
+              <View style={styles.fieldBlock}>
+                <Text style={styles.label}>Dose unit</Text>
+                <AccessibleInput
+                  labelKey="Dose unit"
+                  value={values.doseUnit}
+                  onChangeText={(text) => update("doseUnit", text)}
+                  placeholder="mg"
+                  placeholderTextColor={theme.colors.secondaryText}
+                  style={styles.input}
+                />
+              </View>
+            ) : null}
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Surgeon name</Text>
-              <AccessibleInput
-                labelKey="Surgeon name"
-                value={values.surgeonName}
-                onChangeText={(text) => update("surgeonName", text)}
-                placeholder="Optional"
-                placeholderTextColor={theme.colors.secondaryText}
-                style={styles.input}
-              />
-            </View>
+            {showSurgeonName ? (
+              <View style={styles.fieldBlock}>
+                <Text style={styles.label}>Surgeon name</Text>
+                <AccessibleInput
+                  labelKey="Surgeon name"
+                  value={values.surgeonName}
+                  onChangeText={(text) => update("surgeonName", text)}
+                  placeholder="Optional"
+                  placeholderTextColor={theme.colors.secondaryText}
+                  style={styles.input}
+                />
+              </View>
+            ) : null}
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Other surgery name</Text>
-              <AccessibleInput
-                labelKey="Other surgery name"
-                value={values.otherSurgeryName}
-                onChangeText={(text) => update("otherSurgeryName", text)}
-                placeholder="Optional"
-                placeholderTextColor={theme.colors.secondaryText}
-                style={styles.input}
-              />
-            </View>
+            {showOtherSurgeryName ? (
+              <View style={styles.fieldBlock}>
+                <Text style={styles.label}>Other surgery name</Text>
+                <AccessibleInput
+                  labelKey="Other surgery name"
+                  value={values.otherSurgeryName}
+                  onChangeText={(text) => update("otherSurgeryName", text)}
+                  placeholder="Optional"
+                  placeholderTextColor={theme.colors.secondaryText}
+                  style={styles.input}
+                />
+              </View>
+            ) : null}
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>General notes</Text>
-              <AccessibleInput
-                labelKey="General notes"
-                value={values.notes}
-                onChangeText={(text) => update("notes", text)}
-                placeholder="Optional"
-                placeholderTextColor={theme.colors.secondaryText}
-                style={[styles.input, styles.notesInput]}
-                multiline
-              />
-            </View>
+            {showNotes ? (
+              <View style={styles.fieldBlock}>
+                <Text style={styles.label}>General notes</Text>
+                <AccessibleInput
+                  labelKey="General notes"
+                  value={values.notes}
+                  onChangeText={(text) => update("notes", text)}
+                  placeholder="Optional"
+                  placeholderTextColor={theme.colors.secondaryText}
+                  style={[styles.input, styles.notesInput]}
+                  multiline
+                />
+              </View>
+            ) : null}
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Side effect notes</Text>
-              <AccessibleInput
-                labelKey="Side effect notes"
-                value={values.sideEffectNotes}
-                onChangeText={(text) => update("sideEffectNotes", text)}
-                placeholder="Optional"
-                placeholderTextColor={theme.colors.secondaryText}
-                style={[styles.input, styles.notesInput]}
-                multiline
-              />
-            </View>
+            {showSideEffectNotes ? (
+              <View style={styles.fieldBlock}>
+                <Text style={styles.label}>Side effect notes</Text>
+                <AccessibleInput
+                  labelKey="Side effect notes"
+                  value={values.sideEffectNotes}
+                  onChangeText={(text) => update("sideEffectNotes", text)}
+                  placeholder="Optional"
+                  placeholderTextColor={theme.colors.secondaryText}
+                  style={[styles.input, styles.notesInput]}
+                  multiline
+                />
+              </View>
+            ) : null}
 
             {errors.draft ? (
               <Text style={styles.error}>{errors.draft}</Text>

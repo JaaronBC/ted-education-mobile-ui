@@ -38,8 +38,57 @@ export default function TreatmentCard({
   onViewDetails,
 }: TreatmentCardProps) {
   const treatmentName = safeTreatmentName(treatment.treatmentTypeId);
+  const definition = getTreatmentDefinitionById(treatment.treatmentTypeId);
   const startedLabel = treatment.startedOn ?? treatment.lastTreatmentOn ?? "—";
   const statusLabel = getTreatmentStatusLabel(treatment.status);
+
+  const summaryLine = (() => {
+    if (definition.fieldStructure === "count-last-date-side-effects") {
+      return `Treatments: ${
+        typeof treatment.treatmentsCompleted === "number"
+          ? treatment.treatmentsCompleted
+          : "—"
+      } · Last treatment: ${
+        treatment.lastTreatmentOn
+          ? formatDateForDisplay(treatment.lastTreatmentOn)
+          : "—"
+      }`;
+    }
+
+    if (definition.fieldStructure === "steroid-course") {
+      const doseUnit = treatment.doseUnit ? ` ${treatment.doseUnit}` : "";
+      const startingDose =
+        typeof treatment.startingDose === "number"
+          ? `${treatment.startingDose}${doseUnit}`
+          : "—";
+      const currentDose =
+        typeof treatment.currentDose === "number"
+          ? `${treatment.currentDose}${doseUnit}`
+          : "—";
+
+      return `Week: ${
+        typeof treatment.treatmentWeek === "number" ? treatment.treatmentWeek : "—"
+      } · Start dose: ${startingDose} · Current dose: ${currentDose}`;
+    }
+
+    if (definition.fieldStructure === "start-end-side-effects") {
+      return `Started: ${
+        treatment.startedOn ? formatDateForDisplay(treatment.startedOn) : "—"
+      } · Ended: ${
+        treatment.endedOn ? formatDateForDisplay(treatment.endedOn) : "—"
+      }`;
+    }
+
+    if (definition.fieldStructure === "surgery-event") {
+      return `Surgery date: ${
+        treatment.startedOn ? formatDateForDisplay(treatment.startedOn) : "—"
+      } · Surgeon: ${treatment.surgeonName ?? "—"}`;
+    }
+
+    return `Procedure date: ${
+      startedLabel === "—" ? "—" : formatDateForDisplay(startedLabel)
+    }`;
+  })();
 
   return (
     <AppCard style={styles.card}>
@@ -48,9 +97,7 @@ export default function TreatmentCard({
         <Text style={styles.status}>{statusLabel}</Text>
       </View>
 
-      <Text
-        style={styles.meta}
-      >{`Date started: ${startedLabel === "—" ? "—" : formatDateForDisplay(startedLabel)}`}</Text>
+      <Text style={styles.meta}>{summaryLine}</Text>
 
       {treatment.status === "ongoing" ? (
         <Text style={styles.meta}>{`Current status: Ongoing`}</Text>

@@ -12,10 +12,14 @@ import AppButton from "@/components/ui/app-button";
 import AppCard from "@/components/ui/app-card";
 import ScreenContainer from "@/components/ui/screen-container";
 import {
+  deriveEffectiveTreatmentTypeResponse,
   getTreatmentDefinitionById,
+  treatmentCategories,
   treatmentDefinitions,
   type HistoricalTreatmentRecord,
   type HistoricalTreatmentNote,
+  type TreatmentCategory,
+  type TreatmentTypeId,
 } from "@/features/health/constants/treatments";
 import { theme } from "@/constants/theme";
 import {
@@ -26,9 +30,11 @@ import { newHealthId } from "@/features/health/storage/healthRepository";
 import { AppText as Text } from "@/components/ui/AppText";
 import {
   createHistoricalTreatmentRecord,
+  clearExplicitTreatmentResponse,
   createTreatmentNote,
   deleteTreatmentNote,
   deleteTreatmentRecord,
+  setExplicitTreatmentResponse,
   updateHistoricalTreatmentRecord,
   updateTreatmentNote,
 } from "@/features/health/utils/treatmentMutations";
@@ -57,8 +63,11 @@ export default function TreatmentsScreen() {
   const [treatmentTypeResponses] = useHealthCollection(
     "treatmentTypeResponses",
   );
-  const { update } = useHealthWorkspace();
+  const { update, busy } = useHealthWorkspace();
   const [selectedView, setSelectedView] = useState<TreatmentsView>("current");
+  const [createTreatmentTypeId, setCreateTreatmentTypeId] = useState<
+    TreatmentTypeId | null
+  >(null);
 
   const [selectedTreatmentId, setSelectedTreatmentId] = useState<string | null>(
     null,
@@ -129,10 +138,12 @@ export default function TreatmentsScreen() {
   function closeAllModals() {
     setActiveModal("none");
     setSelectedNoteId(null);
+    setCreateTreatmentTypeId(null);
   }
 
-  function openCreateTreatmentModal() {
+  function openCreateTreatmentModal(treatmentTypeId?: TreatmentTypeId) {
     setFormMode("create");
+    setCreateTreatmentTypeId(treatmentTypeId ?? null);
     setSelectedTreatmentId(null);
     setActiveModal("form");
   }
@@ -315,6 +326,118 @@ export default function TreatmentsScreen() {
     closeAllModals();
   }
 
+  const responsesByType = useMemo(() => {
+    return new Map(
+      treatmentTypeResponses.map((response) => [response.treatmentTypeId, response]),
+    );
+  }, [treatmentTypeResponses]);
+
+  const recordsByType = useMemo(() => {
+    const map = new Map<TreatmentTypeId, HistoricalTreatmentRecord[]>();
+    for (const definition of treatmentDefinitions) {
+      map.set(definition.id as TreatmentTypeId, []);
+    }
+    for (const record of treatments) {
+      const current = map.get(record.treatmentTypeId) ?? [];
+      current.push(record);
+      map.set(record.treatmentTypeId, current);
+    }
+    for (const [typeId, records] of map.entries()) {
+      records.sort((left, right) => {
+        const leftDate = left.endedOn || left.startedOn || left.lastTreatmentOn || "";
+        const rightDate =
+          right.endedOn || right.startedOn || right.lastTreatmentOn || "";
+        return sortByDateDescending(leftDate, rightDate);
+      });
+      map.set(typeId, records);
+    }
+    return map;
+  }, [treatments]);
+
+  const categorizedDefinitions = useMemo(() => {
+    const categoryLabels: Record<TreatmentCategory, string> = {
+      "thyroid-gland-procedures": "Thyroid Gland Procedures",
+      "thyroid-eye-disease-medical-management":
+        "Thyroid Eye Disease Medical Management",
+      "ted-reconstructive-surgeries": "TED Reconstructive Surgeries",
+    };
+
+    return treatmentCategories.map((category) => ({
+      id: category,
+      label: categoryLabels[category],
+      treatments: treatmentDefinitions.filter(
+        (definition) => definition.category === category,
+      ),
+    }));
+  }, []);
+
+  function describeTreatmentRecord(record: HistoricalTreatmentRecord): string {
+    const definition = getTreatmentDefinitionById(record.treatmentTypeId);
+
+    if (definition.fieldStructure === "count-last-date-side-effects") {
+      const count =
+        typeof record.treatmentsCompleted === "number"
+          ? String(record.treatmentsCompleted)
+          : "—";
+      const last = record.lastTreatmentOn ?? "—";
+      return `Treatments: ${count} · Last treatment: ${last}`;
+    }
+
+    if (definition.fieldStructure === "steroid-course") {
+      const week =
+        typeof record.treatmentWeek === "number" ? String(record.treatmentWeek) : "—";
+      const unit = record.doseUnit ? ` ${record.doseUnit}` : "";
+      const startDose =
+        typeof record.startingDose === "number"
+          ? `${record.startingDose}${unit}`
+          : "—";
+      const currentDose =
+        typeof record.currentDose === "number" ? `${record.currentDose}${unit}` : "—";
+      return `Week: ${week} · Starting dose: ${startDose} · Current dose: ${currentDose}`;
+    }
+
+    if (definition.fieldStructure === "start-end-side-effects") {
+      return `Started: ${record.startedOn ?? "—"} · Ended: ${record.endedOn ?? "—"}`;
+    }
+
+    if (definition.fieldStructure === "surgery-event") {
+      return `Surgery date: ${record.startedOn ?? "—"} · Surgeon: ${record.surgeonName ?? "—"}`;
+    }
+
+    return `Procedure date: ${record.startedOn ?? "—"}`;
+  }
+
+  async function setTreatmentResponse(
+    treatmentTypeId: TreatmentTypeId,
+    answer: "yes" | "no" | "unanswered",
+  ) {
+    const historicalRecordCount = recordsByType.get(treatmentTypeId)!.length;
+
+    if (answer === "no" && historicalRecordCount > 0) {
+      Alert.alert(
+        "No response unavailable",
+        "You cannot set this treatment to No while historical treatment records exist. Remove all historical records first if this answer needs to change.",
+      );
+      return;
+    }
+
+    const saved = await update((old) => {
+      if (answer === "unanswered") {
+        return clearExplicitTreatmentResponse(old, treatmentTypeId);
+      }
+
+      return setExplicitTreatmentResponse(old, {
+        treatmentTypeId,
+        answer,
+        updatedOn: todayDate(),
+      });
+    });
+
+    if (!saved) {
+      return;
+    }
+  }
+
   let formInitialRecord: HistoricalTreatmentRecord | undefined;
   if (formMode !== "create" && selectedTreatment) {
     formInitialRecord = selectedTreatment;
@@ -330,7 +453,7 @@ export default function TreatmentsScreen() {
           </Text>
           <AppButton
             title={tr10("Add Treatment")}
-            onPress={openCreateTreatmentModal}
+            onPress={() => openCreateTreatmentModal()}
           />
         </View>
 
@@ -343,6 +466,142 @@ export default function TreatmentsScreen() {
             style={styles.overviewText}
           >{`Previous records: ${historicalTreatments.length}`}</Text>
         </AppCard>
+
+        <View style={styles.catalogSection}>
+          <Text style={styles.sectionTitle}>Treatment Catalog</Text>
+          <Text style={styles.catalogDescription}>
+            Set an explicit response for each treatment type or add records for
+            treatment courses and procedures.
+          </Text>
+
+          {categorizedDefinitions.map((category) => (
+            <AppCard key={category.id} style={styles.categoryCard}>
+              <Text style={styles.categoryTitle}>{category.label}</Text>
+
+              {category.treatments.map((definition) => {
+                const records = recordsByType.get(definition.id as TreatmentTypeId)!;
+                const explicitResponse = responsesByType.get(
+                  definition.id as TreatmentTypeId,
+                );
+                const effective = deriveEffectiveTreatmentTypeResponse(
+                  definition.id as TreatmentTypeId,
+                  explicitResponse,
+                  records.length,
+                );
+
+                return (
+                  <View key={definition.id} style={styles.typeCard}>
+                    <Text style={styles.typeName}>{definition.name}</Text>
+                    <Text style={styles.typeMeta}>{`Records: ${records.length}`}</Text>
+                    <Text style={styles.typeMeta}>
+                      {effective.source === "none"
+                        ? "Effective answer: Unanswered"
+                        : effective.source === "historical"
+                          ? "Effective answer: Yes (derived from historical records)"
+                          : `Effective answer: ${effective.effectiveAnswer === "yes" ? "Yes" : "No"} (explicit)`}
+                    </Text>
+
+                    <View style={styles.responseRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{
+                          selected:
+                            explicitResponse === undefined &&
+                            effective.effectiveAnswer === "unanswered",
+                          disabled: busy,
+                        }}
+                        onPress={() => {
+                          if (busy) return;
+                          void setTreatmentResponse(
+                            definition.id as TreatmentTypeId,
+                            "unanswered",
+                          );
+                        }}
+                        style={styles.responseButton}
+                      >
+                        <Text style={styles.responseText}>
+                          {explicitResponse === undefined &&
+                          effective.effectiveAnswer === "unanswered"
+                            ? "Unanswered ✓"
+                            : "Unanswered"}
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{
+                          selected: explicitResponse?.answer === "yes",
+                          disabled: busy,
+                        }}
+                        onPress={() => {
+                          if (busy) return;
+                          void setTreatmentResponse(
+                            definition.id as TreatmentTypeId,
+                            "yes",
+                          );
+                        }}
+                        style={styles.responseButton}
+                      >
+                        <Text style={styles.responseText}>
+                          {explicitResponse?.answer === "yes" ? "Yes ✓" : "Yes"}
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{
+                          selected: explicitResponse?.answer === "no",
+                          disabled: busy,
+                        }}
+                        onPress={() => {
+                          if (busy) return;
+                          void setTreatmentResponse(
+                            definition.id as TreatmentTypeId,
+                            "no",
+                          );
+                        }}
+                        style={styles.responseButton}
+                      >
+                        <Text style={styles.responseText}>
+                          {explicitResponse?.answer === "no" ? "No ✓" : "No"}
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    <View style={styles.typeActionsRow}>
+                      <AppButton
+                        title="Add record"
+                        onPress={() =>
+                          openCreateTreatmentModal(definition.id as TreatmentTypeId)
+                        }
+                        disabled={busy}
+                      />
+                    </View>
+
+                    {records.length === 0 ? (
+                      <Text style={styles.typeMeta}>No records yet.</Text>
+                    ) : (
+                      records.map((record) => (
+                        <Pressable
+                          key={record.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={`View treatment details for ${definition.name}`}
+                          onPress={() => openDetails(record.id)}
+                          style={styles.recordRow}
+                        >
+                          <Text style={styles.recordTitle}>{record.status}</Text>
+                          <Text style={styles.recordSummary}>
+                            {describeTreatmentRecord(record)}
+                          </Text>
+                        </Pressable>
+                      ))
+                    )}
+                  </View>
+                );
+              })}
+            </AppCard>
+          ))}
+        </View>
 
         <View style={styles.segmentRow}>
           {(
@@ -478,6 +737,9 @@ export default function TreatmentsScreen() {
           visible
           mode={formMode}
           treatmentDefinitions={treatmentDefinitions}
+          initialTreatmentTypeId={
+            formMode === "create" ? (createTreatmentTypeId ?? undefined) : undefined
+          }
           initialRecord={formInitialRecord}
           relatedNotes={formMode === "create" ? [] : selectedTreatmentNotes}
           onCancel={closeAllModals}
@@ -562,6 +824,72 @@ const styles = StyleSheet.create({
   },
   sectionStack: {
     gap: theme.spacing.sm,
+  },
+  catalogSection: {
+    gap: theme.spacing.sm,
+  },
+  catalogDescription: {
+    ...theme.typography.body,
+    color: theme.colors.secondaryText,
+  },
+  categoryCard: {
+    gap: theme.spacing.sm,
+  },
+  categoryTitle: {
+    ...theme.typography.subheading,
+    color: theme.colors.primaryText,
+  },
+  typeCard: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    padding: theme.spacing.sm,
+    gap: theme.spacing.xs,
+  },
+  typeName: {
+    ...theme.typography.body,
+    color: theme.colors.primaryText,
+  },
+  typeMeta: {
+    ...theme.typography.caption,
+    color: theme.colors.secondaryText,
+  },
+  responseRow: {
+    flexDirection: "row",
+    gap: theme.spacing.xs,
+    flexWrap: "wrap",
+  },
+  responseButton: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.full,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    backgroundColor: theme.colors.background,
+  },
+  responseText: {
+    ...theme.typography.caption,
+    color: theme.colors.primaryText,
+  },
+  typeActionsRow: {
+    marginTop: theme.spacing.xs,
+  },
+  recordRow: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    padding: theme.spacing.sm,
+    gap: theme.spacing.xs,
+    backgroundColor: theme.colors.surface,
+  },
+  recordTitle: {
+    ...theme.typography.caption,
+    color: theme.colors.primaryBlue,
+    textTransform: "capitalize",
+  },
+  recordSummary: {
+    ...theme.typography.body,
+    color: theme.colors.primaryText,
   },
   emptyTitle: {
     ...theme.typography.heading,
